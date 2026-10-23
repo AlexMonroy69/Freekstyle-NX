@@ -17481,10 +17481,10 @@ HcmV?d00001
 
 diff --git a/ps2xRuntime/tools/vu1aot_gen.cpp b/ps2xRuntime/tools/vu1aot_gen.cpp
 new file mode 100644
-index 0000000..e03aab2
+index 0000000..e47bac5
 --- /dev/null
 +++ b/ps2xRuntime/tools/vu1aot_gen.cpp
-@@ -0,0 +1,1270 @@
+@@ -0,0 +1,1280 @@
 +// vu1aot_gen: traduce imágenes de memoria de código de VU1 a bloques C++ (ver runtime/ps2_vu1_aot.h).
 +//
 +// Uso: vu1aot_gen salida.cpp [-e pc,pc,...] nombre=imagen.bin [nombre=imagen.bin ...]
@@ -18068,14 +18068,22 @@ index 0000000..e03aab2
 +        return -1; // clip, nop
 +    }
 +
-+    std::string emitPair(const VU1Aot::PairInfo &p, uint32_t pc, EmitState &st, const VU1Aot::PairInfo *next)
++    // exitState: lo que hay que dejar anotado si el par sale al intérprete sin ejecutarse (presupuesto
++    // agotado). En la ranura de retardo de un salto o de un fin de programa, el par anterior ya se ejecutó:
++    // el intérprete tiene que encontrar el salto pendiente (branchPending; destino y retardo ya están en el
++    // estado) o el bit E, como si lo hubiera ejecutado él; si no, al reanudar seguiría en secuencia.
++    std::string emitPair(const VU1Aot::PairInfo &p, uint32_t pc, EmitState &st, const VU1Aot::PairInfo *next,
++                         const char *exitState = "")
 +    {
 +        std::ostringstream o;
 +        char buf[256];
 +        std::snprintf(buf, sizeof(buf), "    { // %04x  %08x %08x\n", pc, p.upper, p.lower);
 +        o << buf;
 +        // 'cyc' es el ciclo de este par (I.m_cycle solo cambia en los bloqueos y al final del par).
-+        std::snprintf(buf, sizeof(buf), "        uint64_t cyc = A::cycle(I);\n        if (cyc >= C.budgetEnd) return 0x%xu | A::kExit;\n", pc);
++        if (*exitState)
++            std::snprintf(buf, sizeof(buf), "        uint64_t cyc = A::cycle(I);\n        if (cyc >= C.budgetEnd) { %sreturn 0x%xu | A::kExit; }\n", exitState, pc);
++        else
++            std::snprintf(buf, sizeof(buf), "        uint64_t cyc = A::cycle(I);\n        if (cyc >= C.budgetEnd) return 0x%xu | A::kExit;\n", pc);
 +        o << buf;
 +
 +        // --- bloqueos: calculatePairReadyCycle (sin los recursos que ya se sabe que están listos) ---
@@ -18124,14 +18132,14 @@ index 0000000..e03aab2
 +              << ready.str()
 +              << "            if (A::xgkickActive(I)) r = std::max(r, A::cycle(I) + 1u);\n"
 +              << "            if (r <= A::cycle(I)) break;\n";
-+            std::snprintf(buf, sizeof(buf), "            if (r >= C.budgetEnd) { A::advanceTo(I, C.budgetEnd); return 0x%xu | A::kExit; }\n", pc);
++            std::snprintf(buf, sizeof(buf), "            if (r >= C.budgetEnd) { A::advanceTo(I, C.budgetEnd); %sreturn 0x%xu | A::kExit; }\n", exitState, pc);
 +            o << buf << "            A::advanceTo(I, r);\n        }\n        cyc = A::cycle(I);\n";
 +        }
 +        else if (!ready.str().empty())
 +        {
 +            o << "        {\n            uint64_t r = cyc;\n" << ready.str()
 +              << "            if (r > cyc)\n            {\n";
-+            std::snprintf(buf, sizeof(buf), "                if (r >= C.budgetEnd) { A::advanceTo(I, C.budgetEnd); return 0x%xu | A::kExit; }\n", pc);
++            std::snprintf(buf, sizeof(buf), "                if (r >= C.budgetEnd) { A::advanceTo(I, C.budgetEnd); %sreturn 0x%xu | A::kExit; }\n", exitState, pc);
 +            o << buf << "                A::advanceTo(I, r);\n                cyc = r;\n            }\n        }\n";
 +        }
 +        for (int res : reads)
@@ -18718,7 +18726,9 @@ index 0000000..e03aab2
 +            for (uint32_t k = 0; k < pairs; ++k)
 +            {
 +                g_flagsLive = flagLive[b.pcs[k] / 8u] != 0;
-+                std::fputs(emitPair(get(b.pcs[k]), b.pcs[k], st, k + 1u < pairs ? &get(b.pcs[k + 1u]) : nullptr).c_str(), out);
++                const bool delaySlot = k + 1u == pairs && b.end != Block::Fallthrough;
++                const char *exitState = !delaySlot ? "" : b.end == Block::Branch ? "if (taken) S.branchPending = true; " : "S.ebit = true; ";
++                std::fputs(emitPair(get(b.pcs[k]), b.pcs[k], st, k + 1u < pairs ? &get(b.pcs[k + 1u]) : nullptr, exitState).c_str(), out);
 +            }
 +            if (b.end == Block::Fallthrough)
 +                std::fprintf(out, "    return 0x%xu;\n", b.fallPc);

@@ -19,9 +19,9 @@
 // Uso: vu_aot_bench [casos] [semilla]      CASOS por defecto 20000; HASHES=0 solo el tiempo.
 #define private public
 #include "runtime/ps2_vu1_aot.h"
+#include "runtime/ps2_memory.h"
 #undef private
 #include "runtime/gs/gs_frontend.h"
-#include "runtime/ps2_memory.h"
 
 #include <chrono>
 #include <cstdio>
@@ -109,6 +109,17 @@ namespace
             { Hash t; t.v(s.acc); std::printf(" acc=%04llx", (unsigned long long)(t.h & 0xFFFF)); }
             std::printf(" e=%d b=%d/%x/%u", s.ebit, s.branchPending, s.branchTarget, s.branchDelay);
         }
+        if (const char *regs = std::getenv("VERREG")) // VERREG=9,15: bits de esos VF (y de ACC)
+        {
+            for (const char *q = regs; *q;)
+            {
+                const int k = std::atoi(q);
+                std::printf(" vf%d=[%08x %08x %08x %08x]", k, Aot_bits(s.vf[k & 31][0]), Aot_bits(s.vf[k & 31][1]), Aot_bits(s.vf[k & 31][2]), Aot_bits(s.vf[k & 31][3]));
+                while (*q && *q != ',') ++q;
+                if (*q == ',') ++q;
+            }
+            std::printf(" acc=[%08x %08x %08x %08x]", Aot_bits(s.acc[0]), Aot_bits(s.acc[1]), Aot_bits(s.acc[2]), Aot_bits(s.acc[3]));
+        }
         static const bool groups = std::getenv("GRUPOS") != nullptr;
         auto mark = [&](const char *name) { if (groups) std::printf(" %s=%04llx", name, static_cast<unsigned long long>(h.h & 0xFFFF)); };
         mark("estado");
@@ -151,6 +162,16 @@ namespace
     }
 }
 
+// Marcas alrededor de la ejecución de la VU (para contar instrucciones solo ahí con un plugin de qemu)
+extern "C" __attribute__((noinline)) void banco_vu_inicio() { asm volatile(""); }
+extern "C" __attribute__((noinline)) void banco_vu_fin() { asm volatile(""); }
+
+#ifdef BANCO_SOLO_VU
+// Compilado solo con los fuentes de la VU (p. ej. para ARM bajo qemu): sin el resto del runtime. El GS
+// nunca se usa (FK_XGKICK_DROP) y de PS2Memory solo hacen falta los punteros de código (en línea).
+uint64_t g_fkProfAotBlocks = 0, g_fkProfInterpPairs = 0;
+#endif
+
 int main(int argc, char **argv)
 {
     setenv("FK_XGKICK_DROP", "1", 1); // los paquetes no van a ningún GS (solo se mide el VU)
@@ -158,11 +179,21 @@ int main(int argc, char **argv)
     const uint64_t seed = argc > 2 ? std::strtoull(argv[2], nullptr, 0) : 1u;
     const bool hashes = !(std::getenv("HASHES") && std::getenv("HASHES")[0] == '0');
 
+#ifdef BANCO_SOLO_VU
+    alignas(64) static unsigned char gsRaw[sizeof(GS)] = {};
+    alignas(64) static unsigned char memRaw[sizeof(PS2Memory)] = {};
+    GS &gs = *reinterpret_cast<GS *>(gsRaw);
+    PS2Memory &mem = *reinterpret_cast<PS2Memory *>(memRaw);
+    static uint8_t vu0Code[0x1000], vu1Code[0x4000];
+    mem.m_vu0Code = vu0Code;
+    mem.m_vu1Code = vu1Code;
+#else
     static GS gs;
     std::vector<uint8_t> vram(4u << 20);
     gs.init(vram.data(), static_cast<uint32_t>(vram.size()), nullptr);
     static PS2Memory mem;
     mem.initialize();
+#endif
 
     // Imágenes de código y pcs de entrada (inicio de cada bloque), por módulo
     struct Img
@@ -271,7 +302,9 @@ int main(int argc, char **argv)
             std::printf("[u%u pc0=%x pres=%u] ", img.unit, s.pc, budget);
 
         const auto t0 = std::chrono::steady_clock::now();
+        banco_vu_inicio();
         vu->resume(code, size, data.data(), size, gs, &mem, top, itop, budget);
+        banco_vu_fin();
         ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         cycles += vu->m_cycle - base;
         if (hashes)

@@ -1738,7 +1738,7 @@ index d0fc95d..e3884d3 100644
                          inst.rd, inst.rt, inst.rt, shuffle_pattern);
                  }
 diff --git a/ps2xRuntime/CMakeLists.txt b/ps2xRuntime/CMakeLists.txt
-index 5086ce3..e52ba99 100644
+index 5086ce3..5a3d55f 100644
 --- a/ps2xRuntime/CMakeLists.txt
 +++ b/ps2xRuntime/CMakeLists.txt
 @@ -47,6 +47,16 @@ if(ANDROID)
@@ -1811,7 +1811,7 @@ index 5086ce3..e52ba99 100644
      src/lib/ps2_iop_host.cpp
      src/lib/ps2_memory.cpp
      src/lib/ps2_ipu.cpp
-@@ -513,6 +544,43 @@ target_link_libraries(ps2EntryRunner
+@@ -513,6 +544,55 @@ target_link_libraries(ps2EntryRunner
      ps2_runtime
  )
  
@@ -1850,12 +1850,24 @@ index 5086ce3..e52ba99 100644
 +        set_source_files_properties("${FK_VU_AOT_CPP}" PROPERTIES COMPILE_OPTIONS "-march=${FK_VU_AOT_MARCH}")
 +    endif()
 +    target_sources(ps2EntryRunner PRIVATE "${FK_VU_AOT_CPP}")
++    # El mismo código compilado otra vez para el modo rápido (FK_VU_RAPIDO=1, ver VU1AotMath)
++    set(FK_VU_AOT_RAPIDO_CPP "${CMAKE_CURRENT_BINARY_DIR}/fk_vu1aot_rapido.cpp")
++    file(WRITE "${FK_VU_AOT_RAPIDO_CPP}.tmp" "#define FK_VU_AOT_RAPIDO 1\n#include \"fk_vu1aot.cpp\"\n")
++    file(COPY_FILE "${FK_VU_AOT_RAPIDO_CPP}.tmp" "${FK_VU_AOT_RAPIDO_CPP}" ONLY_IF_DIFFERENT)
++    set_source_files_properties("${FK_VU_AOT_RAPIDO_CPP}" PROPERTIES
++        OBJECT_DEPENDS "${FK_VU_AOT_CPP}"
++        SKIP_UNITY_BUILD_INCLUSION ON
++        SKIP_PRECOMPILE_HEADERS ON)
++    if(FK_VU_AOT_MARCH AND NOT MSVC)
++        set_source_files_properties("${FK_VU_AOT_RAPIDO_CPP}" PROPERTIES COMPILE_OPTIONS "-march=${FK_VU_AOT_MARCH}")
++    endif()
++    target_sources(ps2EntryRunner PRIVATE "${FK_VU_AOT_RAPIDO_CPP}")
 +endif()
 +
  if(PS2X_ENABLE_DEBUG_UI AND NOT PS2X_IS_VITA AND NOT PS2X_IS_ANDROID)
      target_sources(ps2EntryRunner PRIVATE
          src/lib/ps2_debug_panel.cpp
-@@ -592,6 +660,22 @@ if(PS2X_IS_ANDROID)
+@@ -592,6 +672,22 @@ if(PS2X_IS_ANDROID)
      target_sources(ps2EntryRunner PRIVATE src/lib/ps2_android_runtime.cpp)
  endif()
  
@@ -2665,28 +2677,32 @@ index a8c27df..730f07d 100644
      // Registers
      GSRegisters gs_regs;
 diff --git a/ps2xRuntime/include/runtime/ps2_vu1.h b/ps2xRuntime/include/runtime/ps2_vu1.h
-index 67c8184..288e7c4 100644
+index 67c8184..b16ca73 100644
 --- a/ps2xRuntime/include/runtime/ps2_vu1.h
 +++ b/ps2xRuntime/include/runtime/ps2_vu1.h
-@@ -6,6 +6,9 @@
+@@ -6,6 +6,11 @@
  
  class GS;
  class PS2Memory;
 +struct VU1Aot;
++template <bool Rapido>
++struct VU1AotMath;
 +struct VU1AotCtx;
 +using VU1AotBlockFn = uint32_t (*)(VU1AotCtx &);
  
  struct VU1State
  {
-@@ -63,6 +66,7 @@ public:
+@@ -63,6 +68,9 @@ public:
      const VU1State &state() const { return m_state; }
  
  private:
 +    friend struct VU1Aot;
++    template <bool Rapido>
++    friend struct VU1AotMath;
      enum Pipeline : uint8_t
      {
          PipelineNone = 0,
-@@ -193,7 +197,7 @@ private:
+@@ -193,7 +201,7 @@ private:
  
      static constexpr uint32_t kFmacLatency = 4u;
      static constexpr uint32_t kAccForwardLatency = 1u;
@@ -2695,7 +2711,7 @@ index 67c8184..288e7c4 100644
      static constexpr uint32_t kMaxPendingStores = 8u;
      static constexpr uint32_t kMaxPendingVfWrites = 16u;
      static constexpr uint32_t kMaxPendingViWrites = 8u;
-@@ -209,6 +213,13 @@ private:
+@@ -209,6 +217,14 @@ private:
      uint64_t m_cachedCodeGeneration = 0;
      bool m_decodedCodeCacheValid = false;
  
@@ -2704,12 +2720,13 @@ index 67c8184..288e7c4 100644
 +    const uint8_t *m_aotCode = nullptr;
 +    uint64_t m_aotGeneration = ~0ull;
 +    uint32_t m_aotModulesSeen = ~0u;
++    bool m_aotRapido = false; // la tabla tiene los bloques del modo rápido (FK_VU_RAPIDO)
 +    void refreshAotTable(const uint8_t *vuCode, uint32_t codeSize, PS2Memory *memory);
 +
      std::array<FlagPipelineEntry, kMaxFlagEntries> m_flagPipeline{};
      ScalarPipelineEntry m_fdiv{};
      std::array<ScalarPipelineEntry, 2> m_efu{};
-@@ -227,6 +238,20 @@ private:
+@@ -227,6 +243,20 @@ private:
      uint64_t m_cycle = 0;
      uint64_t m_nextWriteSequence = 0;
      uint64_t m_efuResourceReady = 0;
@@ -2730,7 +2747,7 @@ index 67c8184..288e7c4 100644
      uint32_t m_workingClip = 0;
      uint32_t m_currentUpperInstruction = 0;
      int32_t m_viBranchBackupValue = 0;
-@@ -278,16 +303,54 @@ private:
+@@ -278,16 +308,54 @@ private:
  
      void resetScheduler();
      void commitReadyPipelines();
@@ -2789,10 +2806,10 @@ index 67c8184..288e7c4 100644
      int32_t readBranchVi(uint8_t reg) const;
 diff --git a/ps2xRuntime/include/runtime/ps2_vu1_aot.h b/ps2xRuntime/include/runtime/ps2_vu1_aot.h
 new file mode 100644
-index 0000000..4bc38f0
+index 0000000..0961519
 --- /dev/null
 +++ b/ps2xRuntime/include/runtime/ps2_vu1_aot.h
-@@ -0,0 +1,599 @@
+@@ -0,0 +1,649 @@
 +#ifndef PS2_VU1_AOT_H
 +#define PS2_VU1_AOT_H
 +
@@ -2827,141 +2844,17 @@ index 0000000..4bc38f0
 +    uint64_t budgetEnd;
 +};
 +
-+struct VU1Aot
++// Operaciones de las instrucciones que dependen de la normalización de los floats de la PS2 (más las
++// que van con ellas). Rapido = false: exactas, como el intérprete. Rapido = true (FK_VU_RAPIDO=1): los
++// desnormales a cero los pone la FPU (flush-to-zero, ver run()) y, con el redondeo hacia cero, una
++// operación con operandos finitos ya da el resultado normalizado (desbordamiento = ±FLT_MAX), así que
++// solo se corrigen los operandos con exponente 255 (inf/NaN en IEEE). Lo único que cambia es el caso
++// límite de MADD/MSUB/OPMSUB con resultado cero, desnormal o en ±FLT_MAX, que el modo exacto resuelve
++// con el valor exacto (long double).
++template <bool Rapido>
++struct VU1AotMath
 +{
 +    using VU = VU1Interpreter;
-+
-+    using Ctx = VU1AotCtx;
-+
-+    // Valor devuelto por un bloque: pc siguiente, o pc | kExit (seguir en el intérprete en ese pc),
-+    // o kEnd (fin de programa por bit E: el pc final ya está en el estado).
-+    static constexpr uint32_t kExit = 0x40000000u;
-+    static constexpr uint32_t kEnd = 0x80000000u;
-+
-+    using BlockFn = VU1AotBlockFn;
-+
-+    struct Block
-+    {
-+        uint32_t pc;          // dirección de byte del primer par
-+        uint32_t pairs;       // pares cuyos bytes deben coincidir
-+        const uint32_t *code; // pairs*2 palabras (inferior, superior)
-+        BlockFn fn;
-+    };
-+
-+    struct Module
-+    {
-+        const char *name;
-+        uint8_t unit; // 1 = VU1, 0 = VU0
-+        const Block *blocks;
-+        uint32_t count;
-+    };
-+
-+    static void registerModule(const Module *module);
-+    static uint32_t moduleCount();
-+    static const Module *module(uint32_t index);
-+
-+    // --- acceso al estado del intérprete (lo usan los bloques generados) ---
-+    static VU1State &st(VU &I) { return I.m_state; }
-+    static uint64_t &cycle(VU &I) { return I.m_cycle; }
-+    static auto &vfReady(VU &I) { return I.m_vfReady; }
-+    static auto &viReady(VU &I) { return I.m_viReady; }
-+    static auto &accReady(VU &I) { return I.m_accReady; }
-+
-+    // En línea (como VU1Interpreter::advanceTo): se llama en cada bloqueo
-+    static void advanceTo(VU &I, uint64_t c)
-+    {
-+        if (I.m_cycle < c)
-+        {
-+            I.m_cycle = c;
-+            I.m_state.cycles = c;
-+        }
-+    }
-+    static void nextCycle(VU &I)
-+    {
-+        ++I.m_cycle;
-+        I.m_state.cycles = I.m_cycle;
-+    }
-+    // Fin de par: el ciclo siguiente (state.cycles lo actualiza run() al salir de los bloques).
-+    static void setCycle(VU &I, uint64_t c) { I.m_cycle = c; }
-+    static void catchUpXgkick(VU &I) { I.catchUpXgkick(); }
-+    static bool xgkickActive(VU &I) { return I.m_xgkick.active; }
-+    static uint64_t fdivWait(VU &I, uint64_t r) { return I.m_fdiv.valid ? std::max(r, I.m_fdiv.readyCycle) : r; }
-+    static uint64_t efuResource(VU &I, uint64_t r) { return std::max(r, I.m_efuResourceReady); }
-+    static uint64_t efuWait(VU &I, uint64_t r)
-+    {
-+        for (const auto &e : I.m_efu)
-+            if (e.valid)
-+                r = std::max(r, e.readyCycle);
-+        return r;
-+    }
-+    static void noteWrite(VU &I, uint64_t c) { I.noteWrite(c); }
-+    // Igual que VU1Interpreter::queueStore (en línea: es de lo más frecuente).
-+    static inline void store(VU &I, uint32_t addr, const uint32_t *words, uint8_t laneMask)
-+    {
-+        I.catchUpXgkickForStore(addr);
-+        I.noteWrite(I.m_cycle + 1u);
-+        if (I.m_activeVuData && addr + 16u <= I.m_activeVuDataSize)
-+        {
-+            uint32_t *d = reinterpret_cast<uint32_t *>(I.m_activeVuData + addr);
-+            uint32_t w[4];
-+            std::memcpy(w, d, 16);
-+            if (laneMask & 8u) w[0] = words[0];
-+            if (laneMask & 4u) w[1] = words[1];
-+            if (laneMask & 2u) w[2] = words[2];
-+            if (laneMask & 1u) w[3] = words[3];
-+            std::memcpy(d, w, 16);
-+        }
-+    }
-+
-+    static void execUpper(VU &I, uint32_t instr) { I.execUpper(instr); }
-+    static void execLower(Ctx &C, uint32_t instr, uint32_t upper)
-+    {
-+        C.I.execLower(instr, C.data, C.dataSize, C.gs, C.mem, upper);
-+    }
-+
-+    static inline int32_t readBranchVi(VU &I, uint8_t reg)
-+    {
-+        if (I.m_viBranchBackupValid && I.m_viBranchBackupReg == reg)
-+            return I.m_viBranchBackupValue;
-+        return I.m_state.vi[reg];
-+    }
-+
-+    // Máximo de "listo" de las escrituras del bloque: se pasa a noteWrite una sola vez al salir.
-+    struct WriteNote
-+    {
-+        VU &I;
-+        uint64_t v = 0;
-+        explicit WriteNote(VU &i) : I(i) {}
-+        ~WriteNote() { I.noteWrite(v); }
-+        void note(uint64_t c) { if (c > v) v = c; }
-+    };
-+    static void clearBranchBackup(VU &I) { I.m_viBranchBackupValid = false; }
-+    static void recordViWriteForBranch(VU &I, uint8_t reg, int32_t oldValue)
-+    {
-+        if (reg == 0u)
-+            return;
-+        I.m_viBranchBackupValue = oldValue;
-+        I.m_viBranchBackupReg = reg;
-+        I.m_viBranchBackupValid = true;
-+    }
-+
-+    static void resetZeroRegs(VU &I)
-+    {
-+        I.m_state.vf[0][0] = 0.0f;
-+        I.m_state.vf[0][1] = 0.0f;
-+        I.m_state.vf[0][2] = 0.0f;
-+        I.m_state.vf[0][3] = 1.0f;
-+        I.m_state.vi[0] = 0;
-+    }
-+
-+    // Combina el valor tras ejecutar (n) con el anterior (o) en los carriles del destino (bit 3 = x).
-+    static void mergeLanes(float *dst, const float *o, const float *n, uint8_t lanes)
-+    {
-+        dst[0] = (lanes & 8u) ? n[0] : o[0];
-+        dst[1] = (lanes & 4u) ? n[1] : o[1];
-+        dst[2] = (lanes & 2u) ? n[2] : o[2];
-+        dst[3] = (lanes & 1u) ? n[3] : o[3];
-+    }
 +
 +    // --- versiones rápidas de instrucciones superiores ---
 +    // Calculan como execUpper (operandos normalizados, mismo orden de operaciones en float). Los
@@ -2972,6 +2865,15 @@ index 0000000..4bc38f0
 +    {
 +        uint32_t b;
 +        std::memcpy(&b, &v, 4);
++        if constexpr (Rapido)
++        {
++            // Los desnormales los pone a cero la FPU; solo queda el exponente 255 (inf/NaN en IEEE) -> ±max
++            if (__builtin_expect((b & 0x7F800000u) != 0x7F800000u, 1))
++                return v;
++            b = (b & 0x80000000u) | 0x7F7FFFFFu;
++            std::memcpy(&v, &b, 4);
++            return v;
++        }
 +        const uint32_t e = (b >> 23) & 0xFFu;
 +        if (__builtin_expect(e != 0u && e != 0xFFu, 1))
 +            return v;
@@ -3010,6 +2912,12 @@ index 0000000..4bc38f0
 +    // nrm() en los 4 carriles: exponente 0 -> ±0, exponente 255 -> ±FLT_MAX
 +    __attribute__((always_inline)) static inline v4u nrmv(v4u b)
 +    {
++        if constexpr (Rapido)
++        {
++            // Operandos: igual que nrm() en el modo rápido (solo el exponente 255)
++            const v4u m = (v4u)((b & 0x7F800000u) == 0x7F800000u);
++            return (b & ~m) | (((b & 0x80000000u) | 0x7F7FFFFFu) & m);
++        }
 +        const v4u e = b & 0x7F800000u;
 +        const v4u sign = b & 0x80000000u;
 +        const v4u z = (v4u)(e == 0u);
@@ -3078,9 +2986,10 @@ index 0000000..4bc38f0
 +        {
 +            // Una sola operación: el valor normalizado del resultado float es el del intérprete
 +            // (cero exacto, desbordamiento a ±max, subdesbordamiento a ±0 con su signo).
-+            rb = nrmv(rb);
++            if constexpr (!Rapido)
++                rb = nrmv(rb);
 +        }
-+        else
++        else if constexpr (!Rapido)
 +        {
 +            const v4u e = rb & 0x7F800000u;
 +            v4u bad = ((v4u)(e == 0u) | (v4u)(e == 0x7F800000u) | (v4u)((rb & 0x7FFFFFFFu) == 0x7F7FFFFFu)) & mask;
@@ -3367,6 +3276,145 @@ index 0000000..4bc38f0
 +        I.queueQ(result, 13u, statusDi);
 +    }
 +
++};
++
++struct VU1Aot : VU1AotMath<false>
++{
++    using VU = VU1Interpreter;
++
++    using Ctx = VU1AotCtx;
++
++    // Valor devuelto por un bloque: pc siguiente, o pc | kExit (seguir en el intérprete en ese pc),
++    // o kEnd (fin de programa por bit E: el pc final ya está en el estado).
++    static constexpr uint32_t kExit = 0x40000000u;
++    static constexpr uint32_t kEnd = 0x80000000u;
++
++    using BlockFn = VU1AotBlockFn;
++
++    struct Block
++    {
++        uint32_t pc;          // dirección de byte del primer par
++        uint32_t pairs;       // pares cuyos bytes deben coincidir
++        const uint32_t *code; // pairs*2 palabras (inferior, superior)
++        BlockFn fn;
++    };
++
++    struct Module
++    {
++        const char *name;
++        uint8_t unit; // 1 = VU1, 0 = VU0
++        const Block *blocks;
++        uint32_t count;
++        uint8_t rapido = 0; // 1: bloques del modo rápido (FK_VU_RAPIDO)
++    };
++
++    static void registerModule(const Module *module);
++    static uint32_t moduleCount();
++    static const Module *module(uint32_t index);
++
++    // --- acceso al estado del intérprete (lo usan los bloques generados) ---
++    static VU1State &st(VU &I) { return I.m_state; }
++    static uint64_t &cycle(VU &I) { return I.m_cycle; }
++    static auto &vfReady(VU &I) { return I.m_vfReady; }
++    static auto &viReady(VU &I) { return I.m_viReady; }
++    static auto &accReady(VU &I) { return I.m_accReady; }
++
++    // En línea (como VU1Interpreter::advanceTo): se llama en cada bloqueo
++    static void advanceTo(VU &I, uint64_t c)
++    {
++        if (I.m_cycle < c)
++        {
++            I.m_cycle = c;
++            I.m_state.cycles = c;
++        }
++    }
++    static void nextCycle(VU &I)
++    {
++        ++I.m_cycle;
++        I.m_state.cycles = I.m_cycle;
++    }
++    // Fin de par: el ciclo siguiente (state.cycles lo actualiza run() al salir de los bloques).
++    static void setCycle(VU &I, uint64_t c) { I.m_cycle = c; }
++    static void catchUpXgkick(VU &I) { I.catchUpXgkick(); }
++    static bool xgkickActive(VU &I) { return I.m_xgkick.active; }
++    static uint64_t fdivWait(VU &I, uint64_t r) { return I.m_fdiv.valid ? std::max(r, I.m_fdiv.readyCycle) : r; }
++    static uint64_t efuResource(VU &I, uint64_t r) { return std::max(r, I.m_efuResourceReady); }
++    static uint64_t efuWait(VU &I, uint64_t r)
++    {
++        for (const auto &e : I.m_efu)
++            if (e.valid)
++                r = std::max(r, e.readyCycle);
++        return r;
++    }
++    static void noteWrite(VU &I, uint64_t c) { I.noteWrite(c); }
++    // Igual que VU1Interpreter::queueStore (en línea: es de lo más frecuente).
++    static inline void store(VU &I, uint32_t addr, const uint32_t *words, uint8_t laneMask)
++    {
++        I.catchUpXgkickForStore(addr);
++        I.noteWrite(I.m_cycle + 1u);
++        if (I.m_activeVuData && addr + 16u <= I.m_activeVuDataSize)
++        {
++            uint32_t *d = reinterpret_cast<uint32_t *>(I.m_activeVuData + addr);
++            uint32_t w[4];
++            std::memcpy(w, d, 16);
++            if (laneMask & 8u) w[0] = words[0];
++            if (laneMask & 4u) w[1] = words[1];
++            if (laneMask & 2u) w[2] = words[2];
++            if (laneMask & 1u) w[3] = words[3];
++            std::memcpy(d, w, 16);
++        }
++    }
++
++    static void execUpper(VU &I, uint32_t instr) { I.execUpper(instr); }
++    static void execLower(Ctx &C, uint32_t instr, uint32_t upper)
++    {
++        C.I.execLower(instr, C.data, C.dataSize, C.gs, C.mem, upper);
++    }
++
++    static inline int32_t readBranchVi(VU &I, uint8_t reg)
++    {
++        if (I.m_viBranchBackupValid && I.m_viBranchBackupReg == reg)
++            return I.m_viBranchBackupValue;
++        return I.m_state.vi[reg];
++    }
++
++    // Máximo de "listo" de las escrituras del bloque: se pasa a noteWrite una sola vez al salir.
++    struct WriteNote
++    {
++        VU &I;
++        uint64_t v = 0;
++        explicit WriteNote(VU &i) : I(i) {}
++        ~WriteNote() { I.noteWrite(v); }
++        void note(uint64_t c) { if (c > v) v = c; }
++    };
++    static void clearBranchBackup(VU &I) { I.m_viBranchBackupValid = false; }
++    static void recordViWriteForBranch(VU &I, uint8_t reg, int32_t oldValue)
++    {
++        if (reg == 0u)
++            return;
++        I.m_viBranchBackupValue = oldValue;
++        I.m_viBranchBackupReg = reg;
++        I.m_viBranchBackupValid = true;
++    }
++
++    static void resetZeroRegs(VU &I)
++    {
++        I.m_state.vf[0][0] = 0.0f;
++        I.m_state.vf[0][1] = 0.0f;
++        I.m_state.vf[0][2] = 0.0f;
++        I.m_state.vf[0][3] = 1.0f;
++        I.m_state.vi[0] = 0;
++    }
++
++    // Combina el valor tras ejecutar (n) con el anterior (o) en los carriles del destino (bit 3 = x).
++    static void mergeLanes(float *dst, const float *o, const float *n, uint8_t lanes)
++    {
++        dst[0] = (lanes & 8u) ? n[0] : o[0];
++        dst[1] = (lanes & 4u) ? n[1] : o[1];
++        dst[2] = (lanes & 2u) ? n[2] : o[2];
++        dst[3] = (lanes & 1u) ? n[3] : o[3];
++    }
++
 +    // --- para el generador ---
 +    struct PairInfo
 +    {
@@ -3389,6 +3437,25 @@ index 0000000..4bc38f0
 +        uint8_t accLatency;
 +    };
 +    static PairInfo describePair(const uint8_t *code, uint32_t pc, uint8_t unit = 1u);
++};
++
++// Bloques traducidos del modo rápido (fk_vu1aot.cpp compilado con FK_VU_AOT_RAPIDO=1): lo mismo que
++// VU1Aot salvo las operaciones de VU1AotMath<true>.
++struct VU1AotRapido : VU1Aot
++{
++    using M = VU1AotMath<true>;
++    template <int K, int R, bool F = true, bool NA = false, bool NB = false, bool NC = false>
++    __attribute__((always_inline)) static inline void fmac(VU &I, uint32_t instr, uint8_t dest, float *dst, uint8_t fs, uint8_t ft)
++    {
++        M::template fmac<K, R, F, NA, NB, NC>(I, instr, dest, dst, fs, ft);
++    }
++    // MAX/MINI y ABS se quedan como en el modo exacto: devuelven un operando tal cual, y la FPU no
++    // pondría a cero un desnormal que pase por ellas.
++    template <int Shift>
++    static inline void ftoi(VU &I, uint8_t dest, uint8_t ft, uint8_t fs) { M::template ftoi<Shift>(I, dest, ft, fs); }
++    static inline void div(VU &I, uint8_t fs, uint8_t fsf, uint8_t ft, uint8_t ftf) { M::div(I, fs, fsf, ft, ftf); }
++    static inline void sqrtq(VU &I, uint8_t ft, uint8_t ftf) { M::sqrtq(I, ft, ftf); }
++    static inline void rsqrt(VU &I, uint8_t fs, uint8_t fsf, uint8_t ft, uint8_t ftf) { M::rsqrt(I, fs, fsf, ft, ftf); }
 +};
 +
 +#endif
@@ -14550,7 +14617,7 @@ index 8590f14..263cb53 100644
      return true;
  }
 diff --git a/ps2xRuntime/src/lib/ps2_runtime.cpp b/ps2xRuntime/src/lib/ps2_runtime.cpp
-index 50464e8..fca09d2 100644
+index 50464e8..c541221 100644
 --- a/ps2xRuntime/src/lib/ps2_runtime.cpp
 +++ b/ps2xRuntime/src/lib/ps2_runtime.cpp
 @@ -1,12 +1,19 @@
@@ -14573,7 +14640,7 @@ index 50464e8..fca09d2 100644
  #include "runtime/ee_scheduler.h"
  #include "ThreadNaming.h"
  #include "Kernel/Stubs/Audio.h"
-@@ -24,11 +31,278 @@
+@@ -24,11 +31,284 @@
  #include <cstring>
  #include <limits>
  #include <chrono>
@@ -14785,12 +14852,18 @@ index 50464e8..fca09d2 100644
 +    }
 +    else
 +    {
-+        uint32_t blocks[2] = {0, 0};
++        uint32_t blocks[2] = {0, 0}, rapidos = 0;
 +        for (uint32_t m = 0; m < VU1Aot::moduleCount(); ++m)
 +            if (const VU1Aot::Module *mod = VU1Aot::module(m))
-+                blocks[mod->unit ? 1 : 0] += mod->count;
-+        std::fprintf(stderr, "[fk-prof] microcódigo traducido (AOT): %u módulos, %u bloques de VU1, %u de VU0%s\n",
-+                     VU1Aot::moduleCount(), blocks[1], blocks[0],
++            {
++                if (mod->rapido)
++                    rapidos += mod->count;
++                else
++                    blocks[mod->unit ? 1 : 0] += mod->count;
++            }
++        const char *rapido = std::getenv("FK_VU_RAPIDO");
++        std::fprintf(stderr, "[fk-prof] microcódigo traducido (AOT): %u módulos, %u bloques de VU1, %u de VU0 (+%u del modo rápido; FK_VU_RAPIDO=%s)%s\n",
++                     VU1Aot::moduleCount(), blocks[1], blocks[0], rapidos, rapido ? rapido : "0",
 +                     VU1Aot::moduleCount() == 0 ? "  <-- SIN AOT: las VU van por el intérprete (¿FK_VU_AOT_ELF?)" : "");
 +        g_fkProfVu1 = 0; g_fkProfVu0 = 0; g_fkProfGs = 0; g_fkProfGsWait = 0; g_fkProfVu0Calls = 0; g_fkProfVu1Calls = 0;
 +    }
@@ -14852,7 +14925,7 @@ index 50464e8..fca09d2 100644
  namespace ps2_stubs
  {
      void resetSifState();
-@@ -47,6 +321,9 @@ static constexpr uint32_t DEFAULT_FB_ADDR = (PS2_RAM_SIZE - DEFAULT_FB_SIZE - 0x
+@@ -47,6 +327,9 @@ static constexpr uint32_t DEFAULT_FB_ADDR = (PS2_RAM_SIZE - DEFAULT_FB_SIZE - 0x
  #if defined(PLATFORM_VITA)
  static constexpr int HOST_WINDOW_WIDTH = 960;
  static constexpr int HOST_WINDOW_HEIGHT = 544;
@@ -14862,7 +14935,7 @@ index 50464e8..fca09d2 100644
  #else
  static constexpr int HOST_WINDOW_WIDTH = FB_WIDTH;
  static constexpr int HOST_WINDOW_HEIGHT = DEFAULT_DISPLAY_HEIGHT;
-@@ -214,9 +491,10 @@ namespace
+@@ -214,9 +497,10 @@ namespace
          ctx->vu0_vpu_stat2 = 0;
      }
  
@@ -14874,7 +14947,7 @@ index 50464e8..fca09d2 100644
  
          for (uint32_t i = 0; i < 32u; ++i)
          {
-@@ -389,12 +667,64 @@ static void UploadFrame(Texture2D &tex, PS2Runtime *rt, uint32_t &outWidth, uint
+@@ -389,12 +673,64 @@ static void UploadFrame(Texture2D &tex, PS2Runtime *rt, uint32_t &outWidth, uint
      static std::vector<uint8_t> s_uploadBuffer(DEFAULT_FB_SIZE, 0u);
  
      const uint64_t currentTick = rt->eeScheduler().currentVSyncTick();
@@ -14943,7 +15016,7 @@ index 50464e8..fca09d2 100644
      }
      else if (s_hasUploadedFrame)
      {
-@@ -403,6 +733,15 @@ static void UploadFrame(Texture2D &tex, PS2Runtime *rt, uint32_t &outWidth, uint
+@@ -403,6 +739,15 @@ static void UploadFrame(Texture2D &tex, PS2Runtime *rt, uint32_t &outWidth, uint
          return;
      }
  
@@ -14959,7 +15032,7 @@ index 50464e8..fca09d2 100644
      s_scratch.clear();
      uint32_t width = 0u;
      uint32_t height = 0u;
-@@ -417,7 +756,10 @@ static void UploadFrame(Texture2D &tex, PS2Runtime *rt, uint32_t &outWidth, uint
+@@ -417,7 +762,10 @@ static void UploadFrame(Texture2D &tex, PS2Runtime *rt, uint32_t &outWidth, uint
                                                     &usedPreferredDisplaySource))
      {
          Image blank = GenImageColor(FB_WIDTH, FB_HEIGHT, MAGENTA);
@@ -14971,7 +15044,7 @@ index 50464e8..fca09d2 100644
          UnloadImage(blank);
          outWidth = FB_WIDTH;
          outHeight = DEFAULT_DISPLAY_HEIGHT;
-@@ -473,7 +815,57 @@ static void UploadFrame(Texture2D &tex, PS2Runtime *rt, uint32_t &outWidth, uint
+@@ -473,7 +821,57 @@ static void UploadFrame(Texture2D &tex, PS2Runtime *rt, uint32_t &outWidth, uint
          }
      }
  
@@ -15030,7 +15103,7 @@ index 50464e8..fca09d2 100644
      outWidth = width;
      outHeight = height;
      s_hasUploadedFrame = true;
-@@ -571,34 +963,40 @@ PS2Runtime::~PS2Runtime()
+@@ -571,34 +969,40 @@ PS2Runtime::~PS2Runtime()
  
  ps2x::iop::ModuleLoadResult PS2Runtime::loadIopModule(std::string_view path, const void *arguments, uint32_t argumentSize)
  {
@@ -15071,7 +15144,7 @@ index 50464e8..fca09d2 100644
      auto scope = m_iopHost->enterCall(ctx, rdram);
      request.callToken = scope.token();
      return m_iopSubsystem->handleRpc(request);
-@@ -606,52 +1004,187 @@ ps2x::iop::RpcResult PS2Runtime::handleIopRpc(uint8_t *rdram, R5900Context *ctx,
+@@ -606,52 +1010,187 @@ ps2x::iop::RpcResult PS2Runtime::handleIopRpc(uint8_t *rdram, R5900Context *ctx,
  
  void PS2Runtime::notifyIopSifTransfer(uint8_t *rdram, const ps2x::iop::SifTransfer &transfer)
  {
@@ -15260,7 +15333,7 @@ index 50464e8..fca09d2 100644
      return m_iopSubsystem && m_iopSubsystem->zeroMemory(address, size);
  }
  
-@@ -680,40 +1213,57 @@ bool PS2Runtime::syncCoreSubsystems()
+@@ -680,40 +1219,57 @@ bool PS2Runtime::syncCoreSubsystems()
      m_memory.setGifArbiter(&m_gifArbiter);
      m_memory.setVu1MscalCallback([this](uint32_t startPC, uint32_t top, uint32_t itop)
                                   {
@@ -15336,7 +15409,7 @@ index 50464e8..fca09d2 100644
      resetIop();
      m_vu0.reset();
      m_vu1.reset();
-@@ -742,9 +1292,25 @@ bool PS2Runtime::initialize(const char *title)
+@@ -742,9 +1298,25 @@ bool PS2Runtime::initialize(const char *title)
          InitWindow(HOST_WINDOW_WIDTH, HOST_WINDOW_HEIGHT, title); // raylib vita does not support audio
  #else
          SetConfigFlags(FLAG_WINDOW_RESIZABLE);
@@ -15362,7 +15435,7 @@ index 50464e8..fca09d2 100644
  #endif
          SetTargetFPS(60);
          if (m_debugUiInitCallback)
-@@ -1449,10 +2015,85 @@ void PS2Runtime::executeVU0Microprogram(uint8_t *rdram, R5900Context *ctx, uint3
+@@ -1449,10 +2021,85 @@ void PS2Runtime::executeVU0Microprogram(uint8_t *rdram, R5900Context *ctx, uint3
  
      m_vu0.reset();
      copyVu0ContextToState(ctx, m_vu0.state());
@@ -15449,7 +15522,7 @@ index 50464e8..fca09d2 100644
      copyVu0StateToContext(m_vu0.state(), ctx);
  }
  
-@@ -2175,12 +2816,13 @@ void PS2Runtime::kickGifDmaChainFromMMIO(uint8_t *rdram,
+@@ -2175,12 +2822,13 @@ void PS2Runtime::kickGifDmaChainFromMMIO(uint8_t *rdram,
      ps2TraceGuestWrite(rdram, GIF_TADR, 4u, tadr, 0u, "WRITE32", ctx);
      m_memory.writeIORegister(GIF_TADR, tadr);
      ps2TraceGuestWrite(rdram, GIF_CHCR, 4u, chcr, 0u, "WRITE32", ctx);
@@ -15465,7 +15538,7 @@ index 50464e8..fca09d2 100644
      {
          drainCompletedDmacHandlers(rdram);
          return;
-@@ -2377,6 +3019,11 @@ void PS2Runtime::run()
+@@ -2377,6 +3025,11 @@ void PS2Runtime::run()
      std::thread gameThread([&]()
                             {
          ThreadNaming::SetCurrentThreadName("GameThread");
@@ -15477,7 +15550,7 @@ index 50464e8..fca09d2 100644
          try
          {
              m_eeScheduler->reset(m_memory.getRDRAM(), m_cpuContext);
-@@ -2465,7 +3112,42 @@ void PS2Runtime::run()
+@@ -2465,7 +3118,42 @@ void PS2Runtime::run()
          });
          uint32_t presentWidth = FB_WIDTH;
          uint32_t presentHeight = DEFAULT_DISPLAY_HEIGHT;
@@ -15520,7 +15593,7 @@ index 50464e8..fca09d2 100644
  
          BeginDrawing();
          ClearBackground(BLACK);
-@@ -2473,9 +3155,20 @@ void PS2Runtime::run()
+@@ -2473,9 +3161,20 @@ void PS2Runtime::run()
          const float srcHeight = static_cast<float>(std::max<uint32_t>(1u, presentHeight));
          const float screenWidth = static_cast<float>(GetScreenWidth());
          const float screenHeight = static_cast<float>(GetScreenHeight());
@@ -15544,7 +15617,7 @@ index 50464e8..fca09d2 100644
          const Rectangle srcRect{0.0f, 0.0f, srcWidth, srcHeight};
          const Rectangle dstRect{
              (screenWidth - dstWidth) * 0.5f,
-@@ -2488,6 +3181,23 @@ void PS2Runtime::run()
+@@ -2488,6 +3187,23 @@ void PS2Runtime::run()
              m_debugUiDrawCallback(*this, m_debugUiUserData);
          }
          EndDrawing();
@@ -15568,7 +15641,7 @@ index 50464e8..fca09d2 100644
  
          if (WindowShouldClose())
          {
-@@ -2529,9 +3239,34 @@ namespace
+@@ -2529,9 +3245,34 @@ namespace
      }
  }
  
@@ -15604,7 +15677,7 @@ index 50464e8..fca09d2 100644
      if (ctx)
          ctx->cop0_count = value;
      return value;
-@@ -2539,7 +3274,8 @@ uint32_t ps2ReadCop0Count(R5900Context *ctx)
+@@ -2539,7 +3280,8 @@ uint32_t ps2ReadCop0Count(R5900Context *ctx)
  
  void ps2WriteCop0Count(R5900Context *ctx, uint32_t value)
  {
@@ -15614,7 +15687,7 @@ index 50464e8..fca09d2 100644
      if (ctx)
          ctx->cop0_count = value;
  }
-@@ -2583,9 +3319,27 @@ void fkTraceFnHit(unsigned int address, R5900Context *ctx)
+@@ -2583,9 +3325,27 @@ void fkTraceFnHit(unsigned int address, R5900Context *ctx)
                  if (ram && (sp & PS2_RAM_MASK) + 16u <= PS2_RAM_SIZE)
                      std::memcpy(stack, ram + (sp & PS2_RAM_MASK), 16);
              }
@@ -15899,7 +15972,7 @@ index 5f55d38..4eb28b9 100644
                      else
                      {
 diff --git a/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp b/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp
-index a38f817..084b355 100644
+index a38f817..af07cee 100644
 --- a/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp
 +++ b/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp
 @@ -1,4 +1,5 @@
@@ -15908,26 +15981,68 @@ index a38f817..084b355 100644
  #include "runtime/gs/ps2_gif_arbiter.h"
  #include "runtime/gs/gs_frontend.h"
  #include "runtime/ps2_memory.h"
-@@ -12,6 +13,8 @@
+@@ -12,7 +13,12 @@
  #include <cstring>
  #include <filesystem>
  #include <limits>
 +#include <memory>
 +#include <vector>
  #include <ps2_log.h>
++#if defined(__x86_64__) || defined(__i386__)
++#include <xmmintrin.h>
++#endif
  
  namespace
-@@ -20,6 +23,9 @@ namespace
+ {
+@@ -20,6 +26,47 @@ namespace
      {
          return static_cast<uint8_t>(1u << (3u - component));
      }
 +
 +    // FK_VU_AOT_CHECK: 0 normal, 1 copia de referencia (sin AOT ni XGKICK), 2 ejecución comprobada
 +    thread_local int t_vuCheckMode = 0;
++
++    // FK_VU_RAPIDO=1: bloques traducidos del modo rápido (ver VU1AotMath en ps2_vu1_aot.h), si están
++    // compilados; si no, los exactos.
++    bool aotWantRapido()
++    {
++        static const bool on = [] { const char *e = std::getenv("FK_VU_RAPIDO"); return e && e[0] == '1'; }();
++        return on;
++    }
++
++    // Desnormales a cero en la FPU (entradas y resultados), lo que la normalización de la PS2 hace con
++    // ellos: el AOT rápido no normaliza a mano. Devuelve el registro de control anterior.
++    uint64_t enableFlushToZero()
++    {
++#if defined(__aarch64__)
++        const uint32_t fpcr = __builtin_aarch64_get_fpcr();
++        __builtin_aarch64_set_fpcr(fpcr | (1u << 24));
++        return fpcr;
++#elif defined(__x86_64__) || defined(__i386__)
++        const uint32_t csr = _mm_getcsr();
++        _mm_setcsr(csr | 0x8040u); // FTZ | DAZ
++        return csr;
++#else
++        return 0;
++#endif
++    }
++
++    // Deja los bits de desnormales como estaban (el redondeo lo restaura fesetround)
++    void restoreFlushToZero(uint64_t prev)
++    {
++#if defined(__aarch64__)
++        const uint32_t fz = 1u << 24;
++        __builtin_aarch64_set_fpcr((__builtin_aarch64_get_fpcr() & ~fz) | (static_cast<uint32_t>(prev) & fz));
++#elif defined(__x86_64__) || defined(__i386__)
++        _mm_setcsr((_mm_getcsr() & ~0x8040u) | (static_cast<uint32_t>(prev) & 0x8040u));
++#else
++        (void)prev;
++#endif
++    }
  }
  
  void VU1Interpreter::addVfRead(InstructionUsage &usage, uint8_t reg, uint8_t lanes)
-@@ -66,22 +72,36 @@ VU1Interpreter::VU1Interpreter(Unit unit)
+@@ -66,22 +113,36 @@ VU1Interpreter::VU1Interpreter(Unit unit)
  
  void VU1Interpreter::resetScheduler()
  {
@@ -15976,7 +16091,7 @@ index a38f817..084b355 100644
      m_workingClip = m_state.clip;
      m_viBranchBackupValue = 0;
      m_viBranchBackupReg = 0;
-@@ -97,7 +117,11 @@ void VU1Interpreter::reset()
+@@ -97,7 +158,11 @@ void VU1Interpreter::reset()
      m_state.vf[0][3] = 1.0f;
      m_state.q = 1.0f;
      m_state.r = 0x3F800000u;
@@ -15989,7 +16104,7 @@ index a38f817..084b355 100644
      resetScheduler();
  }
  
-@@ -106,23 +130,6 @@ float VU1Interpreter::broadcast(const float *vf, uint8_t bc)
+@@ -106,23 +171,6 @@ float VU1Interpreter::broadcast(const float *vf, uint8_t bc)
      return normalizeOperand(vf[bc & 3u]);
  }
  
@@ -16013,7 +16128,7 @@ index a38f817..084b355 100644
  float VU1Interpreter::normalizeResult(float value, uint32_t &laneFlags) const
  {
      uint32_t bits = 0;
-@@ -203,6 +210,19 @@ void VU1Interpreter::normalizeFmacResult(float *result, uint8_t dest,
+@@ -203,6 +251,19 @@ void VU1Interpreter::normalizeFmacResult(float *result, uint8_t dest,
          if ((dest & laneForComponent(component)) == 0u)
              continue;
  
@@ -16033,7 +16148,7 @@ index a38f817..084b355 100644
          long double exactResult = 0.0L;
          if (calculateFmacExactResult(component, exactResult))
          {
-@@ -478,6 +498,21 @@ uint32_t VU1Interpreter::calculateFmacProductSticky(uint8_t dest) const
+@@ -478,6 +539,21 @@ uint32_t VU1Interpreter::calculateFmacProductSticky(uint8_t dest) const
          }
  
          float product = left * right;
@@ -16055,7 +16170,7 @@ index a38f817..084b355 100644
          const long double exactProduct = static_cast<long double>(left) * static_cast<long double>(right);
          const uint8_t productFlags = normalizeFmacExactResult(product, exactProduct);
          // Product-sum instructions report Z/S/U/O from the add/subtract result
-@@ -514,25 +549,33 @@ void VU1Interpreter::updateFmacFlags(const uint8_t laneFlags[4], uint8_t dest,
+@@ -514,25 +590,33 @@ void VU1Interpreter::updateFmacFlags(const uint8_t laneFlags[4], uint8_t dest,
          status |= flags;
      }
  
@@ -16103,7 +16218,7 @@ index a38f817..084b355 100644
      entry->mac = mac;
      entry->status = status;
      entry->extraSticky = extraSticky;
-@@ -558,77 +601,62 @@ void VU1Interpreter::applyFmacDestAcc(float *result, uint8_t dest)
+@@ -558,77 +642,62 @@ void VU1Interpreter::applyFmacDestAcc(float *result, uint8_t dest)
  
  void VU1Interpreter::queueFsset(uint16_t immediate)
  {
@@ -16207,7 +16322,7 @@ index a38f817..084b355 100644
      m_fdiv.value = value;
      m_fdiv.statusDi = statusDi & 0x30u;
  }
-@@ -637,12 +665,14 @@ void VU1Interpreter::queueP(float value, uint32_t latency)
+@@ -637,12 +706,14 @@ void VU1Interpreter::queueP(float value, uint32_t latency)
  {
      uint32_t ignoredFlags = 0u;
      value = normalizeResult(value, ignoredFlags);
@@ -16222,7 +16337,7 @@ index a38f817..084b355 100644
              entry.value = value;
              // EFU throughput is one cycle shorter than result visibility.
              m_efuResourceReady = m_cycle + (latency > 0u ? latency - 1u : 0u);
-@@ -654,200 +684,114 @@ void VU1Interpreter::queueP(float value, uint32_t latency)
+@@ -654,200 +725,114 @@ void VU1Interpreter::queueP(float value, uint32_t latency)
  
  void VU1Interpreter::queueStore(uint32_t address, const uint32_t words[4], uint8_t laneMask)
  {
@@ -16344,11 +16459,7 @@ index a38f817..084b355 100644
 +                status = (status & 0xFF0u) | current | ((current | entry.extraSticky) << 6);
              }
 -            return;
-+            if (entry.writesSticky)
-+                status = (status & 0x03Fu) | (entry.status & 0xFC0u);
-+            if (entry.writesClip)
-+                m_state.clip = entry.clip;
-         }
+-        }
 -    }
 -    reportReservedInstruction(true, 0xFFFFFFF5u);
 -}
@@ -16363,12 +16474,14 @@ index a38f817..084b355 100644
 -        if (entry.writesMac)
 -            m_state.mac = entry.mac;
 -        if (entry.writesStatus)
-+        m_state.status = status;
-+        if (other > m_cycle)
-         {
+-        {
 -            const uint32_t current = entry.status & 0xFu;
 -            m_state.status = (m_state.status & 0xFF0u) | current | ((current | entry.extraSticky) << 6);
--        }
++            if (entry.writesSticky)
++                status = (status & 0x03Fu) | (entry.status & 0xFC0u);
++            if (entry.writesClip)
++                m_state.clip = entry.clip;
+         }
 -        if (entry.writesSticky)
 -        {
 -            m_state.status = (m_state.status & 0x03Fu) | (entry.status & 0xFC0u);
@@ -16389,7 +16502,9 @@ index a38f817..084b355 100644
 -    for (ScalarPipelineEntry &entry : m_efu)
 -    {
 -        if (entry.valid && entry.readyCycle <= m_cycle)
--        {
++        m_state.status = status;
++        if (other > m_cycle)
+         {
 -            m_state.p = entry.value;
 -            entry = {};
 +            uint64_t next = other;
@@ -16497,7 +16612,7 @@ index a38f817..084b355 100644
          m_xgkick.cycleCredit -= 2u;
          if (m_xgkick.copiedBytes > XgkickPipeline::kBufferSize - 16u)
          {
-@@ -857,11 +801,15 @@ void VU1Interpreter::progressXgkick()
+@@ -857,11 +842,15 @@ void VU1Interpreter::progressXgkick()
          }
  
          const uint32_t qwordOffset = m_xgkick.copiedBytes;
@@ -16518,7 +16633,7 @@ index a38f817..084b355 100644
          m_xgkick.copiedBytes += 16u;
  
          if (m_xgkick.currentTagEnd == 0u)
-@@ -914,12 +862,74 @@ void VU1Interpreter::progressXgkick()
+@@ -914,12 +903,74 @@ void VU1Interpreter::progressXgkick()
      }
  }
  
@@ -16594,7 +16709,7 @@ index a38f817..084b355 100644
          m_activeMemory->submitGifPacket(GifPathId::Path1, m_xgkick.packet.data(), m_xgkick.totalBytes);
      else if (m_activeGs)
          m_activeGs->processGIFPacket(m_xgkick.packet.data(), m_xgkick.totalBytes);
-@@ -938,58 +948,104 @@ void VU1Interpreter::startXgkick(uint32_t qwordAddress)
+@@ -938,58 +989,104 @@ void VU1Interpreter::startXgkick(uint32_t qwordAddress)
          if (trace && (++kicks % 200u) == 1u)
              std::fprintf(stderr, "[fk-vu1] xgkick #%llu addr=%x\n", (unsigned long long)kicks, qwordAddress);
      }
@@ -16723,7 +16838,7 @@ index a38f817..084b355 100644
  }
  
  uint64_t VU1Interpreter::calculatePairReadyCycle(const DecodedInstructionPair &decoded) const
-@@ -1054,6 +1110,8 @@ void VU1Interpreter::markPairWrites(const DecodedInstructionPair &decoded)
+@@ -1054,6 +1151,8 @@ void VU1Interpreter::markPairWrites(const DecodedInstructionPair &decoded)
              if ((lowerWrite.lanes & laneForComponent(component)) != 0u)
                  m_vfReady[lowerWrite.reg][component] = m_cycle + latency;
          }
@@ -16732,7 +16847,7 @@ index a38f817..084b355 100644
      }
  
      const VfAccess upperWrite = decoded.upperUsage.vfWrite;
-@@ -1067,18 +1125,25 @@ void VU1Interpreter::markPairWrites(const DecodedInstructionPair &decoded)
+@@ -1067,18 +1166,25 @@ void VU1Interpreter::markPairWrites(const DecodedInstructionPair &decoded)
              if ((upperWrite.lanes & laneForComponent(component)) != 0u)
                  m_vfReady[upperWrite.reg][component] = m_cycle + latency;
          }
@@ -16758,7 +16873,7 @@ index a38f817..084b355 100644
  }
  
  VU1Interpreter::InstructionUsage VU1Interpreter::decodeUpperUsage(uint32_t upper) const
-@@ -1442,12 +1507,12 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
+@@ -1442,12 +1548,12 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
      case 0x74:
      case 0x75:
      case 0x76:
@@ -16772,7 +16887,7 @@ index a38f817..084b355 100644
          if (m_unit == Unit::VU0)
          {
              usage.reserved = true;
-@@ -1461,7 +1526,7 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
+@@ -1461,7 +1567,7 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
              break;
          case 0x71:
          case 0x72:
@@ -16781,7 +16896,7 @@ index a38f817..084b355 100644
              usage.latency = 18u;
              break;
          case 0x73:
-@@ -1469,7 +1534,7 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
+@@ -1469,7 +1575,7 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
              break;
          case 0x74:
          case 0x75:
@@ -16790,7 +16905,7 @@ index a38f817..084b355 100644
              usage.latency = 54u;
              break;
          case 0x76:
-@@ -1477,10 +1542,10 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
+@@ -1477,10 +1583,10 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
          case 0x7A:
              usage.latency = 12u;
              break;
@@ -16803,7 +16918,7 @@ index a38f817..084b355 100644
              usage.latency = 44u;
              break;
          default:
-@@ -1626,10 +1691,95 @@ void VU1Interpreter::resume(uint8_t *vuCode, uint32_t codeSize,
+@@ -1626,10 +1732,95 @@ void VU1Interpreter::resume(uint8_t *vuCode, uint32_t codeSize,
      run(vuCode, codeSize, vuData, dataSize, gs, memory, maxCycles);
  }
  
@@ -16899,7 +17014,7 @@ index a38f817..084b355 100644
      m_activeVuData = vuData;
      m_activeVuDataSize = dataSize;
      m_activeGs = &gs;
-@@ -1639,12 +1789,51 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
+@@ -1639,12 +1830,53 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
      const bool useVuRounding = std::fesetround(FE_TOWARDZERO) == 0;
      const uint64_t budgetEnd = m_cycle + maxCycles;
      bool programEnded = false;
@@ -16911,6 +17026,8 @@ index a38f817..084b355 100644
 +        refreshAotTable(vuCode, codeSize, memory);
 +        useAot = m_aotCode == vuCode;
 +    }
++    const bool flushToZero = useAot && m_aotRapido;
++    const uint64_t previousFpu = flushToZero ? enableFlushToZero() : 0u;
      while (m_cycle < budgetEnd && !m_stopRequested)
      {
 -        commitReadyPipelines();
@@ -16952,7 +17069,7 @@ index a38f817..084b355 100644
          const DecodedInstructionPair decoded = getDecodedInstructionPairForPc(vuCode, codeSize, memory, m_state.pc);
          if (decoded.upperUsage.reserved || decoded.lowerUsage.reserved)
          {
-@@ -1652,6 +1841,9 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
+@@ -1652,6 +1884,9 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
              break;
          }
  
@@ -16962,7 +17079,7 @@ index a38f817..084b355 100644
          uint64_t readyCycle = calculatePairReadyCycle(decoded);
          while (readyCycle > m_cycle)
          {
-@@ -1661,6 +1853,8 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
+@@ -1661,6 +1896,8 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
                  break;
              }
              advanceTo(readyCycle);
@@ -16971,7 +17088,7 @@ index a38f817..084b355 100644
              readyCycle = calculatePairReadyCycle(decoded);
          }
          if (m_cycle >= budgetEnd)
-@@ -1730,44 +1924,31 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
+@@ -1730,44 +1967,31 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
  
          m_viBranchBackupValid = false;
  
@@ -17028,10 +17145,13 @@ index a38f817..084b355 100644
  
          markPairWrites(decoded);
          if (writtenVi != 0u && decoded.lowerUsage.delaysNextBranchRead)
-@@ -1842,3 +2023,119 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
+@@ -1841,4 +2065,129 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
+     m_state.cycles = m_cycle;
      if (useVuRounding && previousRoundingMode != -1)
          std::fesetround(previousRoundingMode);
- }
++    if (flushToZero)
++        restoreFlushToZero(previousFpu);
++}
 +
 +// ---------------------------------------------------------------------------------------------
 +// AOT: registro de módulos generados y tabla de bloques válidos para el código actual.
@@ -17077,10 +17197,17 @@ index a38f817..084b355 100644
 +    m_aotTable = {};
 +    uint32_t matched = 0, total = 0;
 +    const uint8_t unit = m_unit == Unit::VU1 ? 1u : 0u;
++    // Bloques de un solo modo: los rápidos si se piden y existen para esta unidad
++    bool rapido = false;
++    if (aotWantRapido())
++        for (uint32_t m = 0; m < VU1Aot::moduleCount(); ++m)
++            if (const VU1Aot::Module *mod = VU1Aot::module(m); mod && mod->unit == unit && mod->rapido)
++                rapido = true;
++    m_aotRapido = rapido;
 +    for (uint32_t m = 0; m < VU1Aot::moduleCount(); ++m)
 +    {
 +        const VU1Aot::Module *mod = VU1Aot::module(m);
-+        if (!mod || mod->unit != unit)
++        if (!mod || mod->unit != unit || (mod->rapido != 0) != rapido)
 +            continue;
 +        for (uint32_t b = 0; b < mod->count; ++b)
 +        {
@@ -17098,8 +17225,8 @@ index a38f817..084b355 100644
 +        }
 +    }
 +    if (trace)
-+        std::fprintf(stderr, "[fk-vu-aot] VU%u generación %llu: %u/%u bloques válidos\n", unit,
-+                     (unsigned long long)generation, matched, total);
++        std::fprintf(stderr, "[fk-vu-aot] VU%u generación %llu: %u/%u bloques válidos%s\n", unit,
++                     (unsigned long long)generation, matched, total, rapido ? " (modo rápido)" : "");
 +    m_aotCode = vuCode;
 +    m_aotGeneration = generation;
 +    m_aotModulesSeen = VU1Aot::moduleCount();
@@ -17147,7 +17274,7 @@ index a38f817..084b355 100644
 +    info.accWrite = d.upperUsage.accWrite;
 +    info.accLatency = VU1Interpreter::kAccForwardLatency;
 +    return info;
-+}
+ }
 diff --git a/ps2xRuntime/src/lib/vu/ps2_vu1_lower.cpp b/ps2xRuntime/src/lib/vu/ps2_vu1_lower.cpp
 index 94be789..743dba5 100644
 --- a/ps2xRuntime/src/lib/vu/ps2_vu1_lower.cpp
@@ -17481,10 +17608,10 @@ HcmV?d00001
 
 diff --git a/ps2xRuntime/tools/vu1aot_gen.cpp b/ps2xRuntime/tools/vu1aot_gen.cpp
 new file mode 100644
-index 0000000..e47bac5
+index 0000000..fb9bd06
 --- /dev/null
 +++ b/ps2xRuntime/tools/vu1aot_gen.cpp
-@@ -0,0 +1,1280 @@
+@@ -0,0 +1,1283 @@
 +// vu1aot_gen: traduce imágenes de memoria de código de VU1 a bloques C++ (ver runtime/ps2_vu1_aot.h).
 +//
 +// Uso: vu1aot_gen salida.cpp [-e pc,pc,...] nombre=imagen.bin [nombre=imagen.bin ...]
@@ -18493,7 +18620,10 @@ index 0000000..e47bac5
 +    if (!out)
 +        return 1;
 +    std::fprintf(out, "// Generado por vu1aot_gen: microcódigo de VU1 traducido a C++. No editar a mano.\n");
-+    std::fprintf(out, "#include \"runtime/ps2_vu1_aot.h\"\n#include <algorithm>\n#include <cstring>\n\nnamespace {\nusing A = VU1Aot;\n\n");
++    // Compilado tal cual: bloques exactos. Con FK_VU_AOT_RAPIDO=1 (fk_vu1aot_rapido.cpp): los del modo rápido.
++    std::fprintf(out, "#include \"runtime/ps2_vu1_aot.h\"\n#include <algorithm>\n#include <cstring>\n\n"
++                      "#ifndef FK_VU_AOT_RAPIDO\n#define FK_VU_AOT_RAPIDO 0\n#endif\n\nnamespace {\n"
++                      "#if FK_VU_AOT_RAPIDO\nusing A = VU1AotRapido;\n#else\nusing A = VU1Aot;\n#endif\n\n");
 +
 +    std::set<std::string> emitted; // bloques idénticos (mismo pc y bytes) de varias imágenes: una sola vez
 +    std::vector<std::string> tables[2];
@@ -18757,7 +18887,7 @@ index 0000000..e47bac5
 +            std::fputs(row.c_str(), out);
 +        if (tables[unit].empty())
 +            std::fprintf(out, "    {0u, 0u, nullptr, nullptr},\n");
-+        std::fprintf(out, "};\nconst VU1Aot::Module module%u = {\"vu%u\", %uu, blocks%u, %zuu};\n", unit, unit, unit, unit, tables[unit].size());
++        std::fprintf(out, "};\nconst VU1Aot::Module module%u = {\"vu%u\", %uu, blocks%u, %zuu, FK_VU_AOT_RAPIDO};\n", unit, unit, unit, unit, tables[unit].size());
 +    }
 +    std::fprintf(out, "struct Register { Register() { VU1Aot::registerModule(&module0); VU1Aot::registerModule(&module1); } } registerModules;\n");
 +    std::fprintf(out, "} // namespace\n");

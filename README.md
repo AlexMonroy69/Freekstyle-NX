@@ -38,6 +38,7 @@ Este repositorio **no contiene ningún archivo del juego**. Cada usuario debe ap
 | `tools/comparar.sh` | Corre la misma carrera con varias configuraciones (variables de entorno) y resume la media de `[fk-prof]` de cada una: `tools/comparar.sh 200 "-" "FK_GS_FRONTEND_THREAD=1"` |
 | `tools/gen_fkgl.py` | Regenera `fk_gl.h`/`fk_gl.cpp` (cargador mínimo de OpenGL del dibujador por GPU) con las funciones y constantes que usan sus fuentes |
 | `tools/vu_aotdiff.cpp` | Reproduce una diferencia entre AOT e intérprete guardada por `FK_VU_AOT_CHECK=/carpeta` |
+| `tools/vu_aot_bench.cpp` | Banco de pruebas del AOT de VU sin los datos del juego: casos aleatorios con el microcódigo real, hash de todo el estado que toca el AOT y tiempo. Para validar un cambio del generador: misma salida con el AOT antiguo y el nuevo. Compilado para ARM (`-DBANCO_SOLO_VU`) corre con qemu |
 | `tools/ipu_lsc_test.cpp` | Prueba aislada del IPU: decodifica una imagen `.LSC` |
 | `tools/ipu_mpeg_test.cpp` | Prueba aislada del IPU con MPEG-2 real (imagen I comparada con una referencia) |
 | `notas/ultimo-arranque.log` | Salida del último arranque |
@@ -82,6 +83,7 @@ En la Switch el runtime usa raylib sobre SDL2 + EGL/OpenGL de Mesa (nouveau). Lo
 | `FK_GS_FRONTEND_THREAD` | `1` | Paquetes GIF en su propio hilo (núcleo del GS) |
 | `FK_PROF` | `1` | Tiempos cada 100 vsyncs en el registro |
 | `FK_SWITCH_PRESENTAR` | — | `principal` = presentar desde el hilo principal (sistema antiguo) |
+| `FK_VU_RAPIDO` | `0` | `1` = microcódigo de VU traducido en **modo rápido**: sin la normalización de floats de la PS2 hecha a mano (los desnormales los pone a cero la FPU y el exponente 255 se sigue corrigiendo). ≈ 20 % menos instrucciones en la VU; solo cambia el resultado en casos límite de MADD/MSUB (ver `VU1AotMath` en `ps2_vu1_aot.h`). Con `FK_VU_AOT_CHECK` saldrán esas diferencias |
 
 ## Estado actual
 

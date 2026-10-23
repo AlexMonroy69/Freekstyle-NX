@@ -77,23 +77,24 @@ Archivos propios del port dentro del runtime (todos en `work/PS2Recomp/ps2xRunti
 6. **Un solo hilo de OpenGL:** el contexto de la ventana pasa al hilo del GS, que dibuja **y presenta** (`presentToScreen` + `eglSwapBuffers`). El hilo principal solo lee los mandos y lleva el ritmo. Quitó todas las esperas entre hilos.
 7. **Rendimiento:** CPU a 1785 MHz (`clkrst`, se reaplica cada 2 s y se restaura al salir); lectura de texturas y del cuadro por rectángulos; paquetes GIF en el núcleo 2 (`FK_GS_FRONTEND_THREAD=1` por defecto en Switch); `-fno-semantic-interposition` en el runtime.
 8. **Pantalla 16:9** por defecto (`FK_ASPECT=16:9`).
-9. **Texturas desordenadas** (ver abajo): en la última versión las paletas pasaron del bloque de uniformes a una textura `R32UI` (256 × 8192, una fila por paleta). **Pendiente de probar en la consola.**
+9. **Texturas desordenadas** (colores bien, texels revueltos en fondos, moto, carteles y pista): la búsqueda en la paleta del shader (`uPal[idx >> 2][idx & 3]`, índice variable sobre un `uvec4` de un bloque de uniformes) sale mal con el compilador de shaders de Mesa 20.1 nouveau. Las paletas pasaron a una textura `R32UI` (256 × 8192, una fila por paleta) que se lee con `texelFetch`. **Confirmado en la consola (23-10): las texturas se ven bien.** Regla: en los shaders, nada de índices variables sobre arrays de bloques de uniformes. Ojo: el modo `FK_GS_GPU_UPLOAD=3` (vértices leídos de un bloque de uniformes, `uV[gl_VertexID * 2]`) hace justo eso; no usarlo en la Switch.
 
 Datos de libnx útiles: la prioridad 0x3B es la única con reparto de turnos; los hilos nacen en el núcleo de quien los crea (de ahí `fkplat::pinCurrentThread`); la aplicación tiene los núcleos 0–2; para cerrar hay que usar `__nx_applet_exit_mode = 1` + `__libnx_exit` (si no, el menú homebrew se cuelga).
 
 ## Lo que falta, en orden
 
-### 1. Texturas desordenadas en la Switch (prioridad alta)
+### ~~Texturas desordenadas en la Switch~~ — resuelto (23-10)
 
-Síntoma (capturas del 23-10): los colores son los correctos pero los texels salen revueltos, como granulado (fondo del menú, moto, carteles, pista). Las letras se ven bien. En PC se ve bien con el mismo código.
+Ver el punto 9 de la historia. Lo que se descartó por el camino, por si vuelve a salir algo parecido: las instrucciones MMI/SSE del EE con `sse2neon` (x86 frente a ARM con qemu: idénticas; solo `min`/`max` con NaN difieren), la lectura de texturas por rectángulos (idéntica bit a bit) y el alineamiento de subida (`GL_UNPACK_ALIGNMENT` es 1).
 
-- **Descartado:** las instrucciones MMI/SSE del EE con `sse2neon` (se compararon todas las que usa el código generado, x86 frente a ARM con qemu: idénticas; solo `min`/`max` con NaN difieren, irrelevante); la lectura de texturas por rectángulos (idéntica bit a bit a la de antes); el alineamiento de subida (`GL_UNPACK_ALIGNMENT` es 1).
-- **Hipótesis en prueba:** la búsqueda en la paleta del shader (`uPal[idx >> 2][idx & 3]`, índice variable sobre un `uvec4` de un bloque de uniformes) sale mal con el compilador de shaders de Mesa 20.1 nouveau. Ya está cambiada a una textura de paletas.
-- **Si sigue igual:** probar con `FK_GS_GPU=0` en `opciones.txt` (rasterizador por CPU, lento pero exacto). Si con la CPU se ve bien, el fallo está en el dibujador por GPU en nouveau: siguientes sospechosos, `texelFetch` de texturas enteras (`R8UI`, `usampler2D`), el camino de texturas leídas de un búfer de la GPU (`kind` 3–6 en `fetchTexel`), `glCopyImageSubData` entre formatos y `glTextureBarrier`. Se puede ir apagando cada cosa con las variables que ya existen (`FK_GS_GPU_NOBARRIER=1`, `FK_GS_GPU_NOCLIP=1`, `FK_GS_GPU_UPLOAD=1`). Si con la CPU también sale mal, el problema está antes del GS (datos de la textura en la VRAM).
+### 1. Rendimiento en la Switch (prioridad alta)
 
-### 2. Rendimiento en la Switch (prioridad alta)
+**Medido de nuevo con las texturas ya arregladas** (23-10, en carrera): `total` 82–235 ms por vsync, VU1 45–93, **GS 67–187** (antes 22–30, y ahora con menos primitivas: 15–35 mil por cuadro). En `[fk-gpu] por cuadro`: `prims` 33–59 ms, pero `dibujar` solo 3–5 ms; `paletas` 35–67 nuevas por cuadro. Los picos de `gif` (135–209 ms, `cola=` alta) son el EE esperando a que el GS vacíe su cola.
 
-Medido en carrera (23-10, CPU a 1785 MHz): `total` 56–100 ms por vsync (≈ 10–18 cuadros/s, hace falta 20 ms). Por hilos:
+- **Primer paso: las paletas.** Desde que van en una textura, cada paleta nueva es una subida a una textura que la GPU está usando, y salen decenas por cuadro porque la clave incluye `ClutGeneration`: el juego vuelve a cargar las mismas paletas en cada cuadro y cada carga cuenta como nueva (además, al llegar a 8192 se vacía la caché, cada pocos segundos). Arreglo: en `GSGpuBackend::paletteId`, si la clave no está, construir la paleta, buscar una existente con **el mismo contenido** (hash de los 1024 bytes + `memcmp`) y reutilizar su id sin subir nada. La imagen es idéntica por construcción (el shader solo lee el contenido). Medir antes y después (`prims` y `paletas` en `[fk-gpu]`, `gs` en `[fk-prof]`).
+- `fallo.txt` estaba vacío en esa prueba: solo se escribe al caerse, y el registro termina sin caída; era un resto de una versión antigua.
+
+Medidas anteriores (23-10, antes de arreglar las texturas; CPU a 1785 MHz): `total` 56–100 ms por vsync (≈ 10–18 cuadros/s, hace falta 20 ms). Por hilos:
 
 - **VU1: 50–90 ms por vsync. Es el cuello de botella.** El AOT simula la VU1 ciclo a ciclo (por cada par de instrucciones: comprobar disponibilidad de registros, avanzar el reloj, anotar escrituras para las banderas). En el PC sobra potencia; en el Cortex-A57 no. Ideas, de más a menos impacto:
   - generar en el AOT una versión de cada bloque **sin contabilidad de ciclos** cuando el bloque no lee banderas ni Q/P ni depende del tiempo, y usarla solo si el resultado es el mismo (comprobar con `FK_VU_AOT_CHECK` y `tools/vu1_replay.cpp`);
@@ -102,15 +103,15 @@ Medido en carrera (23-10, CPU a 1785 MHz): `total` 56–100 ms por vsync (≈ 10
 - **GS: 22–30 ms por vsync** (40–75 mil primitivas por cuadro; unos 10 ms solo en sacar el cuadro de la GPU, convertirlo y volver a subirlo). Siguiente paso: **presentar directamente desde el búfer de la GPU** sin pasar por la CPU (hay que replicar en GPU la selección del búfer de `PresentFromLocalMemory`; hacerlo solo para el caso de un circuito y caer al camino actual en el resto).
 - **EE:** no medido por separado en Switch (falta el tiempo de CPU por hilo).
 
-### 3. Sonido
+### 2. Sonido
 
-Lento y entrecortado porque sale al ritmo del juego emulado (SPU2 a la velocidad del EE): con el juego al 30–35 % se generan ~10–17 mil muestras por segundo de 48 000. Mejorará con el rendimiento; no hay un fallo propio del sonido. En PC: a veces se desincroniza en la intro (pendiente).
+Lento y entrecortado porque sale al ritmo del juego emulado (SPU2 a la velocidad del EE): con el juego al 30–35 % se generan ~10–17 mil muestras por segundo de 48 000. Mejorará con el rendimiento; no hay un fallo propio del sonido (confirmado el 23-10: en los menús, a `total=20.0`, salen 48 000 muestras/s sin huecos; en carrera, 4–20 mil). En PC: a veces se desincroniza en la intro (pendiente).
 
-### 4. Ruedas de la moto que desaparecen
+### 3. Ruedas de la moto que desaparecen
 
 Pasa en PC y en Switch. Sin investigar todavía. Empezar por grabar un vsync con `FK_GS_RECORD` cuando pase y compararlo CPU contra GPU con `tools/gs_gpu_compare.cpp`; si también falla con `FK_GS_GPU=0`, mirar la VU1 (`FK_DUMP_VU1` + `tools/vu1_replay.cpp`).
 
-### 5. Otros pendientes
+### 4. Otros pendientes
 
 - Joy-Con: comprobar el mapeo de botones y el stick analógico en la consola.
 - Opción de vsync en pantalla: `FK_VSYNC=1` existe pero frena el GS; cuando el juego llegue a 50 cuadros/s habrá que decidir el valor por defecto.

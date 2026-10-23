@@ -7,7 +7,7 @@ Documento para retomar el trabajo. Léelo entero antes de tocar nada: dice cómo
 - **Idioma:** comentarios, mensajes del registro y documentación en español (como el resto del código propio).
 - **Nada del juego en el repositorio:** ni `SLES_507.53`, ni `FREEKDAT.PS2`, ni `MODULES/`, ni `SXDATA/`, ni el código generado del juego (`work/`).
 - **Cambios del runtime = parches:** se edita en `work/PS2Recomp/` y después se rehace el parche con `tools/regen-parche.sh` (comprueba solo que los parches reproducen el árbol de trabajo). Lo que se sube al repositorio son `runtime-patches/*.patch`, no `work/`.
-- **Exactitud antes que velocidad:** toda optimización del runtime se compara bit a bit con la versión anterior (hay bancos de pruebas en `tools/`: `vu1_replay`, `gs_replay`, `gs_gpu_compare`, `FK_IPU_HASH`, `FK_VU_AOT_CHECK`). Si no da lo mismo, no entra.
+- **Exactitud antes que velocidad:** toda optimización del runtime se compara bit a bit con la versión anterior (hay bancos de pruebas en `tools/`: `vu1_replay`, `vu_aot_bench`, `gs_replay`, `gs_gpu_compare`, `FK_IPU_HASH`, `FK_VU_AOT_CHECK`). Si no da lo mismo, no entra.
 
 ## Cómo está montado
 
@@ -99,7 +99,7 @@ Ver el punto 9 de la historia. Lo que se descartó por el camino, por si vuelve 
 Medidas anteriores (23-10, antes de arreglar las texturas; CPU a 1785 MHz): `total` 56–100 ms por vsync (≈ 10–18 cuadros/s, hace falta 20 ms). Por hilos:
 
 - **VU1: 50–90 ms por vsync. Es el cuello de botella.** El AOT simula la VU1 ciclo a ciclo (por cada par de instrucciones: comprobar disponibilidad de registros, avanzar el reloj, anotar escrituras para las banderas). En el PC sobra potencia; en el Cortex-A57 no. Ideas, de más a menos impacto:
-  - generar en el AOT una versión de cada bloque **sin contabilidad de ciclos** cuando el bloque no lee banderas ni Q/P ni depende del tiempo, y usarla solo si el resultado es el mismo (comprobar con `FK_VU_AOT_CHECK` y `tools/vu1_replay.cpp`);
+  - ~~generar en el AOT una versión de cada bloque **sin contabilidad de ciclos**~~: **medido (23-10) con `tools/vu_aot_bench.cpp`: quitar TODO el modelo de tiempos (bloqueos y marcas de disponibilidad) solo acelera un 0–12 %** en el PC. El coste está en el cálculo en sí (FMAC con normalización, accesos al estado) y en las ayudas del intérprete (banderas, CLIP, normalización exacta); no merece la pena por ahí. Siguiente paso: perfilar con llamadas reales (`FK_DUMP_VU1` de una carrera + `vu1_replay`), no con datos aleatorios;
   - LTO solo del runtime + AOT (no del código del juego, que es enorme);
   - perfilar en la consola qué bloques consumen más (contadores por bloque en `[fk-prof]`).
 - **GS: 22–30 ms por vsync** (40–75 mil primitivas por cuadro; unos 10 ms solo en sacar el cuadro de la GPU, convertirlo y volver a subirlo). Siguiente paso: **presentar directamente desde el búfer de la GPU** sin pasar por la CPU (hay que replicar en GPU la selección del búfer de `PresentFromLocalMemory`; hacerlo solo para el caso de un circuito y caer al camino actual en el resto).

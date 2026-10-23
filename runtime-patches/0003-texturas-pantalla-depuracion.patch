@@ -8782,10 +8782,10 @@ index 5658928..701a5e5 100644
      int x1 = static_cast<int>(v1.x) - (ctx.xyoffset.ofx >> 4);
 diff --git a/ps2xRuntime/src/lib/gs/gs_gpu_backend.cpp b/ps2xRuntime/src/lib/gs/gs_gpu_backend.cpp
 new file mode 100644
-index 0000000..e0a6524
+index 0000000..73cdbde
 --- /dev/null
 +++ b/ps2xRuntime/src/lib/gs/gs_gpu_backend.cpp
-@@ -0,0 +1,3382 @@
+@@ -0,0 +1,3424 @@
 +// Dibujador del GS por OpenGL (FK_GS_GPU=1).
 +//
 +// Idea general
@@ -9072,6 +9072,7 @@ index 0000000..e0a6524
 +    // Lo que se sube al bloque de uniformes: sin la paleta (va en la textura de paletas)
 +    constexpr size_t kUboBytes = 14 * 16;
 +    constexpr size_t kMaxPalettes = 8192;
++    constexpr size_t kMaxPaletteKeys = 65536;
 +
 +    struct Target
 +    {
@@ -9355,6 +9356,8 @@ index 0000000..e0a6524
 +        size_t m_texBytes = 0;
 +        std::vector<std::array<uint32_t, 256>> m_palettes;
 +        std::unordered_map<uint64_t, std::vector<std::pair<PaletteKey, int>>> m_palIndex;
++        std::unordered_map<uint64_t, std::vector<int>> m_palByContent; // hash del contenido -> ids de m_palettes
++        size_t m_palKeys = 0; // entradas en m_palIndex
 +        uint64_t m_clutGenSeen = 0;
 +
 +        // tanda en curso
@@ -9377,7 +9380,7 @@ index 0000000..e0a6524
 +        struct Stats
 +        {
 +            uint64_t prims = 0, draws = 0, downloads = 0, downloadPixels = 0, uploads = 0, uploadPixels = 0;
-+            uint64_t texDecodes = 0, texDecodeTexels = 0, palettes = 0, cpuPrims = 0, copies = 0, presents = 0;
++            uint64_t texDecodes = 0, texDecodeTexels = 0, palettes = 0, palettesReused = 0, palNs = 0, cpuPrims = 0, copies = 0, presents = 0;
 +            uint64_t ns = 0, submitNs = 0, flushNs = 0, decodeNs = 0, downloadNs = 0, prepNs = 0, prepares = 0;
 +            uint64_t texReadNs = 0, texUpNs = 0; // dentro de decodeNs: leer de la VRAM / subir a la GPU
 +            uint64_t vboNs = 0, uboNs = 0, drawNs = 0, copyNs = 0, stateNs = 0, lateReads = 0, texSame = 0;
@@ -9732,6 +9735,8 @@ index 0000000..e0a6524
 +    m_texPool.clear();
 +    m_palettes.clear();
 +    m_palIndex.clear();
++    m_palByContent.clear();
++    m_palKeys = 0;
 +    m_refresh.fill(0);
 +    m_refreshAny = false;
 +    ++m_evictions;
@@ -10882,21 +10887,56 @@ index 0000000..e0a6524
 +    uint64_t h = 1469598103934665603ull;
 +    for (uint32_t v : key.v)
 +        h = (h ^ v) * 1099511628211ull;
-+    auto &bucket = m_palIndex[h];
-+    for (auto &e : bucket)
-+        if (e.first == key)
-+            return e.second;
++    // Las claves de generaciones viejas no vuelven a salir: si se acumulan muchas se tira el índice
++    // (las filas ya subidas siguen valiendo, así que no hace falta invalidar nada)
++    if (m_palKeys >= kMaxPaletteKeys)
++    {
++        m_palIndex.clear();
++        m_palKeys = 0;
++    }
++    {
++        auto it = m_palIndex.find(h);
++        if (it != m_palIndex.end())
++            for (auto &e : it->second)
++                if (e.first == key)
++                    return e.second;
++    }
++    const bool prof = fkProfOn();
++    const auto pt0 = prof ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
++    // El juego vuelve a cargar las mismas paletas en cada cuadro y cada carga cambia ClutGeneration: si
++    // el contenido es idéntico al de una fila ya subida se usa esa (el shader solo lee el contenido), sin
++    // subir nada. Subir decenas de filas por cuadro a la textura de paletas, que la GPU está usando,
++    // triplicaba el tiempo del GS en la Switch.
++    std::array<uint32_t, 256> pal;
++    m_cpu->BuildPalette(st, pal.data());
++    uint64_t ch = 1469598103934665603ull;
++    for (uint32_t v : pal)
++        ch = (ch ^ v) * 1099511628211ull;
++    if (auto it = m_palByContent.find(ch); it != m_palByContent.end())
++        for (int id : it->second)
++            if (std::memcmp(m_palettes[static_cast<size_t>(id)].data(), pal.data(), sizeof(pal)) == 0)
++            {
++                m_palIndex[h].emplace_back(key, id);
++                ++m_palKeys;
++                ++m_stats.palettesReused;
++                if (prof)
++                    m_stats.palNs += static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - pt0).count());
++                return id;
++            }
 +    if (m_palettes.size() >= kMaxPalettes)
 +    {
 +        flushBatch(); // la tanda en curso apunta a una de las paletas que se van a borrar
 +        m_palettes.clear();
 +        m_palIndex.clear();
++        m_palByContent.clear();
++        m_palKeys = 0;
 +        ++m_epoch;
 +    }
 +    const int id = static_cast<int>(m_palettes.size());
-+    m_palettes.emplace_back();
-+    m_cpu->BuildPalette(st, m_palettes.back().data());
++    m_palettes.push_back(pal);
 +    m_palIndex[h].emplace_back(key, id);
++    ++m_palKeys;
++    m_palByContent[ch].push_back(id);
 +    // Su fila en la textura de paletas (antes iba entera, 1 KB, en el bloque de uniformes de cada dibujo;
 +    // además, leerla de ahí con un índice variable salía mal con el OpenGL de la Switch)
 +    glActiveTexture(GL_TEXTURE2);
@@ -10904,6 +10944,8 @@ index 0000000..e0a6524
 +    texUpload(0, id, 256, 1, GL_RED_INTEGER, GL_UNSIGNED_INT, m_palettes.back().data(), 1024u);
 +    glActiveTexture(GL_TEXTURE0);
 +    ++m_stats.palettes;
++    if (prof)
++        m_stats.palNs += static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - pt0).count());
 +    return id;
 +}
 +
@@ -12156,11 +12198,11 @@ index 0000000..e0a6524
 +    const double per = m_stats.presents ? 1.0 / static_cast<double>(m_stats.presents) : 1.0;
 +    std::fprintf(stderr,
 +                 "[fk-gpu] por cuadro: prims=%.0f dibujos=%.0f copias=%.1f descargas=%.1f (%.0f px, %.1f z diferidas) subidas=%.1f (%.0f px) "
-+                 "texturas=%.1f (%.0f texels, %.1f iguales) paletas=%.1f por_cpu=%.0f preparar=%.0f | gs %.1f ms (prims %.1f, de ellos dibujar %.1f, "
++                 "texturas=%.1f (%.0f texels, %.1f iguales) paletas=%.1f (%.1f reutilizadas, %.2f ms) por_cpu=%.0f preparar=%.0f | gs %.1f ms (prims %.1f, de ellos dibujar %.1f, "
 +                 "decodificar %.1f [leer %.1f subir %.1f], descargar %.1f) | envío: vértices %.1f, uniformes %.1f, estado %.1f, dibujos %.1f, copias %.1f ms\n",
 +                 m_stats.prims * per, m_stats.draws * per, m_stats.copies * per, m_stats.downloads * per, m_stats.downloadPixels * per, m_stats.lateReads * per,
 +                 m_stats.uploads * per, m_stats.uploadPixels * per, m_stats.texDecodes * per, m_stats.texDecodeTexels * per, m_stats.texSame * per,
-+                 m_stats.palettes * per, m_stats.cpuPrims * per, m_stats.prepares * per, (m_stats.ns + m_stats.submitNs) * per / 1e6, m_stats.submitNs * per / 1e6,
++                 m_stats.palettes * per, m_stats.palettesReused * per, m_stats.palNs * per / 1e6, m_stats.cpuPrims * per, m_stats.prepares * per, (m_stats.ns + m_stats.submitNs) * per / 1e6, m_stats.submitNs * per / 1e6,
 +                 m_stats.flushNs * per / 1e6, m_stats.decodeNs * per / 1e6, m_stats.texReadNs * per / 1e6, m_stats.texUpNs * per / 1e6, m_stats.downloadNs * per / 1e6, m_stats.vboNs * per / 1e6,
 +                 m_stats.uboNs * per / 1e6, m_stats.stateNs * per / 1e6, m_stats.drawNs * per / 1e6, m_stats.copyNs * per / 1e6);
 +    m_stats = {};

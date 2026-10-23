@@ -1,0 +1,9 @@
+# Archivos de trabajo y del juego: no van al repositorio
+work/
+*.nro
+*.elf
+ultima-partida.log
+SLES_*
+FREEKDAT.PS2
+MODULES/
+SXDATA/

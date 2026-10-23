@@ -1,0 +1,123 @@
+# Notas del port: estado, decisiones y lo que falta
+
+Documento para retomar el trabajo. Léelo entero antes de tocar nada: dice cómo está montado el proyecto, qué se probó (y qué se descartó) y en qué orden seguir. Fecha de este estado: 23-10-2026.
+
+## Reglas del proyecto
+
+- **Idioma:** comentarios, mensajes del registro y documentación en español (como el resto del código propio).
+- **Nada del juego en el repositorio:** ni `SLES_507.53`, ni `FREEKDAT.PS2`, ni `MODULES/`, ni `SXDATA/`, ni el código generado del juego (`work/`).
+- **Cambios del runtime = parches:** se edita en `work/PS2Recomp/` y después se rehace el parche con `tools/regen-parche.sh` (comprueba solo que los parches reproducen el árbol de trabajo). Lo que se sube al repositorio son `runtime-patches/*.patch`, no `work/`.
+- **Exactitud antes que velocidad:** toda optimización del runtime se compara bit a bit con la versión anterior (hay bancos de pruebas en `tools/`: `vu1_replay`, `gs_replay`, `gs_gpu_compare`, `FK_IPU_HASH`, `FK_VU_AOT_CHECK`). Si no da lo mismo, no entra.
+
+## Cómo está montado
+
+| Ruta | Qué es |
+|---|---|
+| `build.sh` | PC/Linux: clona PS2Recomp en la versión base (`eb8688b`), aplica `runtime-patches/`, recompila `SLES_507.53` a C++ y compila el juego en `work/PS2Recomp/build-game` |
+| `build-switch.sh` | Switch: compila `work/PS2Recomp/build-switch` con devkitPro y genera `freekstyle.nro` (necesita haber pasado `build.sh` antes) |
+| `jugar.sh` | Abre la versión de PC y guarda el registro en `ultima-partida.log` |
+| `tools/regen-parche.sh` | Rehace `runtime-patches/0003-*.patch` desde `work/PS2Recomp` y lo comprueba |
+| `recomp/config.toml`, `recomp/funcmap.csv` | Configuración de la recompilación (funciones de Sony por dirección, entradas indirectas, límites de 3.692 funciones) |
+| `README.md` | Documentación general: estado del PC, variables `FK_*`, funciones identificadas, depuración |
+
+Archivos propios del port dentro del runtime (todos en `work/PS2Recomp/ps2xRuntime/`):
+
+| Archivo | Qué hace |
+|---|---|
+| `src/lib/fk_platform.cpp`, `include/runtime/fk_platform.h` | Capa de plataforma. En Switch: registro en la microSD, `opciones.txt`, manejador de fallos (`fallo.txt`), pilas de 8 MB, fijar hilos a núcleos, frecuencia de CPU, contexto EGL para el GS, cambio de búfer, capturas (L3+R3), sonido de raylib sobre SDL2, cerrojo de OpenGL |
+| `src/lib/gs/gs_gpu_backend.cpp`, `gs_gpu_shaders.inc`, `fk_gl.*` | Dibujador del GS por OpenGL 3.3 (por defecto). En Switch también presenta en pantalla (`presentToScreen`) |
+| `src/lib/gs/gs_threaded_backend.cpp` | Hilo del GS (cola de órdenes, presentación asíncrona, vigilante de cuelgues `[fk-cuelgue]`) |
+| `src/lib/gs/gs_cpu_backend.cpp` | Rasterizador por CPU (referencia exacta) y conversión del cuadro presentado |
+| `src/lib/gs/ps2_gs_memory.cpp` | Memoria del GS (swizzle); `ReadTextureRect`/`ReadVramRect` leen rectángulos enteros (comprobados bit a bit contra la lectura píxel a píxel) |
+| `tools/vu1aot_gen.cpp`, `include/runtime/ps2_vu1_aot.h` | Traducción del microcódigo de VU0/VU1 a C++ en tiempo de compilación (`fk_vu1aot.cpp` en la carpeta de compilación) |
+| `src/lib/ps2_ipu.cpp` | IPU (películas), optimizado y comprobado con `FK_IPU_HASH` |
+| `src/lib/fk_audio_stream.cpp` | Salida de sonido con estiramiento sin cambiar el tono (WSOLA) |
+| `switch/icon.jpg` | Icono del `.nro` |
+
+## Compilar y probar
+
+### PC (WSL2 Ubuntu)
+
+```bash
+./build.sh /ruta/a/la/carpeta/del/disco
+./jugar.sh                      # FK_PROF=1 ./jugar.sh para tiempos
+```
+
+### Switch
+
+```bash
+./build-switch.sh /mnt/d        # /mnt/d = microSD vista desde WSL; copia el .nro a switch/freekstyle/
+```
+
+- devkitPro: `sudo dkp-pacman -S switch-dev switch-sdl2 switch-mesa switch-glad switch-cmake` (en `/opt/devkitpro`).
+- La primera compilación completa tarda (unos 30 min con 2 núcleos); después solo recompila lo que cambia.
+- En la microSD: `switch/freekstyle/` con `freekstyle.nro`, `SLES_507.53`, `SYSTEM.CNF`, `FREEKDAT.PS2`, `MODULES/`, `SXDATA/`.
+- Abrir **manteniendo R al lanzar un juego** (modo aplicación). En modo applet no hay memoria suficiente.
+- Al terminar de probar: apagar la consola bien antes de sacar la microSD (si no, los archivos del registro pueden quedar dañados).
+
+### Qué mirar después de cada prueba en la consola
+
+- `switch/freekstyle/ultima-partida.log`: todo lo que imprime el runtime. Líneas útiles:
+  - `[fk-prof] tick=… ms/vsync: total=… vu1=… gif=… gs=… espera_vu=…`: tiempos por vsync (cada 100 vsyncs). `total` 20 ms = velocidad real (PAL, 50 Hz).
+  - `[fk-gpu] por cuadro: …`: coste del dibujador (primitivas, dibujos, texturas, descargas…).
+  - `[fk-audio] por segundo: generadas=… sonaron=…`: si `generadas` < 48000 el juego va lento.
+  - `[fk-switch] opengl ms/s: …`: quién tiene el cerrojo de OpenGL.
+  - `[fk-cuelgue] vsync N sin avanzar … opengl: <paso>`: el juego se paró; dice en qué paso estaba el dibujador.
+- `switch/freekstyle/fallo.txt`: si el programa se cae. Trae `pc`/`lr` como `nro+0x…` y la cadena de marcos. Para traducirlas: `aarch64-none-elf-addr2line -f -C -e work/PS2Recomp/build-switch/ps2xRuntime/ps2EntryRunner.elf 0x…` (las direcciones `nro+X` son direcciones del ELF).
+- `switch/freekstyle/capturas/capturaNNNN.bmp`: capturas del cuadro tal cual lo genera el juego (L3 + R3 a la vez).
+- `switch/freekstyle/opciones.txt` (opcional): una variable por línea, por ejemplo `FK_VSYNC=1`.
+
+## Historia de la Switch (qué falló y cómo se arregló)
+
+1. **miniaudio no tiene salida para la Switch:** raylib se compila sin su módulo de audio y la API de `AudioStream` que usa el juego se implementa sobre SDL2 en `fk_platform.cpp`.
+2. **Caída al arrancar sin registro:** `std::thread::detach()` no existe en libnx (lanza `std::system_error`, código 88). Se quitaron todos los `detach()` en Switch (los hilos que viven siempre se crean con `new std::thread`). Además `PS2Runtime` ocupaba 640 KB de pila en `main`: ahora va en el heap. Las pilas de los hilos son de 8 MB (`-Wl,--wrap=pthread_create`; libnx da 128 KB).
+3. **`fallo.txt` vacío:** el manejador leía 32 KB de pila sin mirar si la memoria existía y se caía él mismo. Ahora consulta `svcQueryMemory`, escribe con un búfer fijo y `write()`.
+4. **Pantalla rosa y cierre:** la rosa es solo el cuadro vacío antes del primer cuadro del juego. El cierre venía de usar OpenGL desde dos hilos a la vez (el del GS y el principal): **Mesa nouveau no aguanta dos contextos usados en paralelo** (comparten el canal de la GPU). Primero se puso un cerrojo; luego…
+5. **Bloqueo en el logo de EA:** el hilo principal cogía el cerrojo de OpenGL y esperaba al GS, que esperaba el cerrojo. Arreglado; y después:
+6. **Un solo hilo de OpenGL:** el contexto de la ventana pasa al hilo del GS, que dibuja **y presenta** (`presentToScreen` + `eglSwapBuffers`). El hilo principal solo lee los mandos y lleva el ritmo. Quitó todas las esperas entre hilos.
+7. **Rendimiento:** CPU a 1785 MHz (`clkrst`, se reaplica cada 2 s y se restaura al salir); lectura de texturas y del cuadro por rectángulos; paquetes GIF en el núcleo 2 (`FK_GS_FRONTEND_THREAD=1` por defecto en Switch); `-fno-semantic-interposition` en el runtime.
+8. **Pantalla 16:9** por defecto (`FK_ASPECT=16:9`).
+9. **Texturas desordenadas** (ver abajo): en la última versión las paletas pasaron del bloque de uniformes a una textura `R32UI` (256 × 8192, una fila por paleta). **Pendiente de probar en la consola.**
+
+Datos de libnx útiles: la prioridad 0x3B es la única con reparto de turnos; los hilos nacen en el núcleo de quien los crea (de ahí `fkplat::pinCurrentThread`); la aplicación tiene los núcleos 0–2; para cerrar hay que usar `__nx_applet_exit_mode = 1` + `__libnx_exit` (si no, el menú homebrew se cuelga).
+
+## Lo que falta, en orden
+
+### 1. Texturas desordenadas en la Switch (prioridad alta)
+
+Síntoma (capturas del 23-10): los colores son los correctos pero los texels salen revueltos, como granulado (fondo del menú, moto, carteles, pista). Las letras se ven bien. En PC se ve bien con el mismo código.
+
+- **Descartado:** las instrucciones MMI/SSE del EE con `sse2neon` (se compararon todas las que usa el código generado, x86 frente a ARM con qemu: idénticas; solo `min`/`max` con NaN difieren, irrelevante); la lectura de texturas por rectángulos (idéntica bit a bit a la de antes); el alineamiento de subida (`GL_UNPACK_ALIGNMENT` es 1).
+- **Hipótesis en prueba:** la búsqueda en la paleta del shader (`uPal[idx >> 2][idx & 3]`, índice variable sobre un `uvec4` de un bloque de uniformes) sale mal con el compilador de shaders de Mesa 20.1 nouveau. Ya está cambiada a una textura de paletas.
+- **Si sigue igual:** probar con `FK_GS_GPU=0` en `opciones.txt` (rasterizador por CPU, lento pero exacto). Si con la CPU se ve bien, el fallo está en el dibujador por GPU en nouveau: siguientes sospechosos, `texelFetch` de texturas enteras (`R8UI`, `usampler2D`), el camino de texturas leídas de un búfer de la GPU (`kind` 3–6 en `fetchTexel`), `glCopyImageSubData` entre formatos y `glTextureBarrier`. Se puede ir apagando cada cosa con las variables que ya existen (`FK_GS_GPU_NOBARRIER=1`, `FK_GS_GPU_NOCLIP=1`, `FK_GS_GPU_UPLOAD=1`). Si con la CPU también sale mal, el problema está antes del GS (datos de la textura en la VRAM).
+
+### 2. Rendimiento en la Switch (prioridad alta)
+
+Medido en carrera (23-10, CPU a 1785 MHz): `total` 56–100 ms por vsync (≈ 10–18 cuadros/s, hace falta 20 ms). Por hilos:
+
+- **VU1: 50–90 ms por vsync. Es el cuello de botella.** El AOT simula la VU1 ciclo a ciclo (por cada par de instrucciones: comprobar disponibilidad de registros, avanzar el reloj, anotar escrituras para las banderas). En el PC sobra potencia; en el Cortex-A57 no. Ideas, de más a menos impacto:
+  - generar en el AOT una versión de cada bloque **sin contabilidad de ciclos** cuando el bloque no lee banderas ni Q/P ni depende del tiempo, y usarla solo si el resultado es el mismo (comprobar con `FK_VU_AOT_CHECK` y `tools/vu1_replay.cpp`);
+  - LTO solo del runtime + AOT (no del código del juego, que es enorme);
+  - perfilar en la consola qué bloques consumen más (contadores por bloque en `[fk-prof]`).
+- **GS: 22–30 ms por vsync** (40–75 mil primitivas por cuadro; unos 10 ms solo en sacar el cuadro de la GPU, convertirlo y volver a subirlo). Siguiente paso: **presentar directamente desde el búfer de la GPU** sin pasar por la CPU (hay que replicar en GPU la selección del búfer de `PresentFromLocalMemory`; hacerlo solo para el caso de un circuito y caer al camino actual en el resto).
+- **EE:** no medido por separado en Switch (falta el tiempo de CPU por hilo).
+
+### 3. Sonido
+
+Lento y entrecortado porque sale al ritmo del juego emulado (SPU2 a la velocidad del EE): con el juego al 30–35 % se generan ~10–17 mil muestras por segundo de 48 000. Mejorará con el rendimiento; no hay un fallo propio del sonido. En PC: a veces se desincroniza en la intro (pendiente).
+
+### 4. Ruedas de la moto que desaparecen
+
+Pasa en PC y en Switch. Sin investigar todavía. Empezar por grabar un vsync con `FK_GS_RECORD` cuando pase y compararlo CPU contra GPU con `tools/gs_gpu_compare.cpp`; si también falla con `FK_GS_GPU=0`, mirar la VU1 (`FK_DUMP_VU1` + `tools/vu1_replay.cpp`).
+
+### 5. Otros pendientes
+
+- Joy-Con: comprobar el mapeo de botones y el stick analógico en la consola.
+- Opción de vsync en pantalla: `FK_VSYNC=1` existe pero frena el GS; cuando el juego llegue a 50 cuadros/s habrá que decidir el valor por defecto.
+- PC: tirones que quedan al empezar la carrera (VU1, ~24 ms) y desfase de audio en la intro.
+- Instalador: herramienta (estilo la del port de NFS Most Wanted para Switch, que es web) que lea el ISO del usuario, verifique el hash de `SLES_507.53`, recompile y prepare la carpeta para la microSD.
+
+## Referencias
+
+- PS2Recomp: https://github.com/ran-j/PS2Recomp (versión base `eb8688b2fd191129f103a39543002c005b33409c`).
+- Port de NFS Most Wanted para Switch (nfsmw-nx), útil como referencia: relojes de serie (3 núcleos a 1020 MHz; GPU 768 MHz en el dock, 307–460 MHz en portátil), LTO + PGO + orden de funciones para rendimiento, hilos no fijados a un solo núcleo, Vulkan sobre NVK (aquí se usa OpenGL sobre nouveau).

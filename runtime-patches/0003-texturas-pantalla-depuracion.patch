@@ -3234,9 +3234,18 @@ index edd0980..bc913c8 100644
      void cmdIdec(uint32_t cmd);
      void cmdBdec(uint32_t cmd);
 diff --git a/ps2xRuntime/include/runtime/ps2_memory.h b/ps2xRuntime/include/runtime/ps2_memory.h
-index a8c27df..730f07d 100644
+index a8c27df..ab3d65d 100644
 --- a/ps2xRuntime/include/runtime/ps2_memory.h
 +++ b/ps2xRuntime/include/runtime/ps2_memory.h
+@@ -311,7 +311,7 @@ public:
+     // EE timers advance from the scheduler's emulated EE-cycle clock. The
+     // returned mask uses bits 0..3 for newly raised TIM0..TIM3 interrupts.
+     uint32_t advanceEeTimers(uint64_t eeCycles) noexcept;
+-    [[nodiscard]] uint64_t cyclesUntilNextEeTimerInterrupt() const noexcept;
++    [[nodiscard]] uint64_t cyclesUntilNextEeTimerInterrupt() noexcept;
+     void resetEeTimers() noexcept;
+ 
+     using GifPacketCallback = std::function<void(const uint8_t *, uint32_t)>;
 @@ -377,8 +377,57 @@ public:
      std::atomic<uint64_t> m_vifWriteCount{0};
      std::atomic<uint64_t> m_vu0CodeGeneration{0};
@@ -3297,6 +3306,21 @@ index a8c27df..730f07d 100644
  
      // Registers
      GSRegisters gs_regs;
+@@ -450,6 +499,14 @@ public:
+     };
+ 
+     std::array<EeTimer, 4> m_eeTimers{};
++    // Los temporizadores se adelantan a trozos: advanceEeTimers solo suma ciclos a m_eeTimerLag mientras no
++    // lleguen a m_eeTimerRoom, los ciclos con los que alguno cambiaría algo más que la cuenta (comparación,
++    // desbordamiento, vuelta a cero). Adelantar N ciclos de una vez da lo mismo que en varios pasos (el resto
++    // de la división se arrastra), y antes de leer o escribir sus registros se ponen al día.
++    uint64_t m_eeTimerLag = 0, m_eeTimerRoom = 0;
++    uint32_t m_eeTimerLatchedIrq = 0;
++    uint32_t applyEeTimerLag() noexcept;
++    void syncEeTimers() noexcept;
+     bool tryProcessScratchpadDma(uint32_t channelBase, uint32_t chcr);
+     void completeDmacChannel(uint32_t channelBase, uint32_t cause);
+ 
 diff --git a/ps2xRuntime/include/runtime/ps2_vu1.h b/ps2xRuntime/include/runtime/ps2_vu1.h
 index 67c8184..b16ca73 100644
 --- a/ps2xRuntime/include/runtime/ps2_vu1.h
@@ -4115,7 +4139,7 @@ index 0000000..8b6d1d2
 +
 +#endif
 diff --git a/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp b/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp
-index c5e31c4..cbd1fb2 100644
+index c5e31c4..e2e3ff0 100644
 --- a/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp
 +++ b/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp
 @@ -1,3 +1,5 @@
@@ -4202,7 +4226,39 @@ index c5e31c4..cbd1fb2 100644
          if (!m_pendingInvocations.empty() && running->invocations.empty())
          {
              GuestInvocation invocation = std::move(m_pendingInvocations.front());
-@@ -1781,6 +1814,21 @@ void EeScheduler::processDueDeadlines()
+@@ -358,15 +391,20 @@ bool EeScheduler::checkpointDue(uint32_t cycles) noexcept
+ {
+     accountCycles(cycles);
+ 
+-    if (m_checkpointPending.load(std::memory_order_acquire) ||
+-        m_stopRequested.load(std::memory_order_acquire))
++    // Lecturas relajadas: esto se ejecuta en cada vuelta de cada bucle del juego, y en el Cortex-A57 una
++    // carga con adquisición (ldar) era lo más caro de todo el punto de control. La adquisición solo hace
++    // falta si hay algo que hacer: entonces se pone la barrera antes de volver.
++    if (m_checkpointPending.load(std::memory_order_relaxed) ||
++        m_stopRequested.load(std::memory_order_relaxed))
+     {
++        std::atomic_thread_fence(std::memory_order_acquire);
+         return true;
+     }
+ 
+-    const uint64_t nextEventCycle = m_nextDeadlineCycle.load(std::memory_order_acquire);
++    const uint64_t nextEventCycle = m_nextDeadlineCycle.load(std::memory_order_relaxed);
+     if (nextEventCycle != 0u && m_eeCycle >= nextEventCycle)
+     {
++        std::atomic_thread_fence(std::memory_order_acquire);
+         m_checkpointPending.store(true, std::memory_order_release);
+         return true;
+     }
+@@ -375,6 +413,7 @@ bool EeScheduler::checkpointDue(uint32_t cycles) noexcept
+     {
+         return false;
+     }
++    std::atomic_thread_fence(std::memory_order_acquire);
+ 
+     const GuestThread *running = currentThread();
+     if (running != nullptr && hasReadyAtOrAbovePriority(running->currentPriority))
+@@ -1781,6 +1820,21 @@ void EeScheduler::processDueDeadlines()
          std::chrono::steady_clock::time_point pacingDeadline{};
          {
              std::unique_lock lock(m_eventMutex);
@@ -4224,7 +4280,7 @@ index c5e31c4..cbd1fb2 100644
              const auto now = std::chrono::steady_clock::now();
              for (const ScheduledEvent &item : m_deadlines)
              {
-@@ -1820,6 +1868,7 @@ void EeScheduler::processDueDeadlines()
+@@ -1820,6 +1874,7 @@ void EeScheduler::processDueDeadlines()
                         std::make_move_iterator(firstFuture));
              m_deadlines.erase(m_deadlines.begin(), firstFuture);
              updateNextDeadline();
@@ -4232,7 +4288,7 @@ index c5e31c4..cbd1fb2 100644
          }
  
          std::sort(due.begin(), due.end(), [](const ScheduledEvent &left, const ScheduledEvent &right)
-@@ -1850,8 +1899,21 @@ void EeScheduler::processDueDeadlines()
+@@ -1850,8 +1905,21 @@ void EeScheduler::processDueDeadlines()
                  scheduleEvent(scheduled.deadlineCycle + kVBlankDurationCycles,
                                scheduled.hostDeadline + kVBlankDuration,
                                EeEvent{EeEventType::VBlankEnd, 0, m_vsyncTick + 1u});
@@ -4256,7 +4312,7 @@ index c5e31c4..cbd1fb2 100644
                                EeEvent{EeEventType::VBlankStart, 0, 0});
              }
              processEvent(scheduled.event);
-@@ -1867,6 +1929,12 @@ void EeScheduler::processEvent(const EeEvent &event)
+@@ -1867,6 +1935,12 @@ void EeScheduler::processEvent(const EeEvent &event)
          requestStop();
          break;
      case EeEventType::VBlankStart:
@@ -14612,10 +14668,10 @@ index 89d8576..4c6005a 100644
      std::string translateGuestPath(std::string_view path) const override;
      uint64_t openHostFile(std::string_view path) override;
 diff --git a/ps2xRuntime/src/lib/ps2_ipu.cpp b/ps2xRuntime/src/lib/ps2_ipu.cpp
-index e7cf0c1..c589e5f 100644
+index e7cf0c1..cf200c2 100644
 --- a/ps2xRuntime/src/lib/ps2_ipu.cpp
 +++ b/ps2xRuntime/src/lib/ps2_ipu.cpp
-@@ -1,11 +1,15 @@
+@@ -1,13 +1,20 @@
  // Emulacion del IPU del EE (ver include/runtime/ps2_ipu.h).
  // Referencias: EE User's Manual cap. 8 (IPU) e ISO/IEC 13818-2 (tablas VLC B.1-B.15).
  
@@ -14630,8 +14686,13 @@ index e7cf0c1..c589e5f 100644
 +#include <cstdlib>
  #include <cstring>
  #include <string>
++#if defined(__aarch64__)
++#include <arm_neon.h>
++#endif
  
-@@ -460,14 +464,16 @@ uint32_t Ps2Ipu::peekBits(uint32_t count)
+ namespace
+ {
+@@ -460,14 +467,16 @@ uint32_t Ps2Ipu::peekBits(uint32_t count)
      if (count == 0)
          return 0;
      ensureBits(count);
@@ -14656,7 +14717,7 @@ index e7cf0c1..c589e5f 100644
  }
  
  void Ps2Ipu::skipBits(uint32_t count)
-@@ -496,9 +502,40 @@ int Ps2Ipu::decodeVlc(int table, int &outLength)
+@@ -496,9 +505,40 @@ int Ps2Ipu::decodeVlc(int table, int &outLength)
      const VlcTrie &t = tries()[static_cast<size_t>(table)];
      int n = 0;
      int len = 0;
@@ -14698,7 +14759,7 @@ index e7cf0c1..c589e5f 100644
          const int next = t.nodes[static_cast<size_t>(n)].child[bit];
          if (next < 0)
          {
-@@ -560,7 +597,24 @@ void Ps2Ipu::writeCmd(uint32_t value)
+@@ -560,7 +600,39 @@ void Ps2Ipu::writeCmd(uint32_t value)
      tryExecute(value);
  }
  
@@ -14706,14 +14767,29 @@ index e7cf0c1..c589e5f 100644
 +bool fkProfEnabled();
 +std::atomic<uint64_t> g_fkProfIpuNs{0}, g_fkProfIpuCmds{0}, g_fkProfIpuRetries{0};
 +
++namespace
++{
++    // Reloj de FK_PROF: en la Switch, el contador del procesador (19,2 MHz) leído directamente
++    inline uint64_t ipuProfNowNs()
++    {
++#if defined(__SWITCH__)
++        uint64_t t;
++        asm volatile("mrs %0, cntpct_el0" : "=r"(t));
++        return t * 625u / 12u;
++#else
++        return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
++#endif
++    }
++}
++
  bool Ps2Ipu::tryExecute(uint32_t cmd)
 +{
-+    static const bool prof = fkProfEnabled();
-+    const auto pt0 = prof ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
++    const bool prof = fkProfEnabled();
++    const uint64_t pt0 = prof ? ipuProfNowNs() : 0u;
 +    const bool done = tryExecuteImpl(cmd);
 +    if (prof)
 +    {
-+        g_fkProfIpuNs += static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - pt0).count());
++        g_fkProfIpuNs += ipuProfNowNs() - pt0;
 +        ++(done ? g_fkProfIpuCmds : g_fkProfIpuRetries);
 +    }
 +    return done;
@@ -14723,7 +14799,7 @@ index e7cf0c1..c589e5f 100644
  {
      // Los datos que entren al FIFO durante el intento se conservan aunque falle (ya salieron del DMA);
      // sólo se restaura la posición de lectura y el estado del decodificador.
-@@ -612,6 +666,18 @@ bool Ps2Ipu::tryExecute(uint32_t cmd)
+@@ -612,6 +684,18 @@ bool Ps2Ipu::tryExecute(uint32_t cmd)
              m_outRead = 0;
          }
          m_out.insert(m_out.end(), m_staging.begin(), m_staging.end());
@@ -14742,7 +14818,7 @@ index e7cf0c1..c589e5f 100644
          m_staging.clear();
      }
      m_pending = false;
-@@ -853,29 +919,54 @@ void Ps2Ipu::decodeNonIntraBlock(int16_t *block, int qscale)
+@@ -853,29 +937,168 @@ void Ps2Ipu::decodeNonIntraBlock(int16_t *block, int qscale)
  
  void Ps2Ipu::idct8x8(int16_t *block) const
  {
@@ -14750,19 +14826,71 @@ index e7cf0c1..c589e5f 100644
 +    // Mismas cuentas en doble precisión y en el mismo orden que la versión directa, pero saltando los
 +    // coeficientes nulos (sumar 0·c no cambia la suma: el resultado es idéntico bit a bit) y con las 8
 +    // columnas a la vez para que el compilador use SIMD. La mayoría de los bloques tienen pocos coeficientes.
++    // (Se compila con -ffp-contract=off: multiplicación y suma van por separado, como en el PC.)
 +    double tmp[8][8];
 +    bool rowUsed[8];
++    double out[8][8];
++#if defined(__aarch64__)
++    // En ARM, los 8 acumuladores en 4 registros NEON (antes iban y venían de la pila en cada coeficiente)
      for (int y = 0; y < 8; ++y)
 -        for (int x = 0; x < 8; ++x)
++    {
++        float64x2_t a0 = vdupq_n_f64(0.0), a1 = a0, a2 = a0, a3 = a0;
++        bool any = false;
++        for (int u = 0; u < 8; ++u)
++        {
++            const int16_t b = block[y * 8 + u];
++            if (b == 0)
++                continue;
++            any = true;
++            const float64x2_t bd = vdupq_n_f64(static_cast<double>(b));
++            const double *c = kIdct.c[u];
++            a0 = vaddq_f64(a0, vmulq_f64(vld1q_f64(c + 0), bd));
++            a1 = vaddq_f64(a1, vmulq_f64(vld1q_f64(c + 2), bd));
++            a2 = vaddq_f64(a2, vmulq_f64(vld1q_f64(c + 4), bd));
++            a3 = vaddq_f64(a3, vmulq_f64(vld1q_f64(c + 6), bd));
++        }
++        rowUsed[y] = any;
++        vst1q_f64(tmp[y] + 0, a0);
++        vst1q_f64(tmp[y] + 2, a1);
++        vst1q_f64(tmp[y] + 4, a2);
++        vst1q_f64(tmp[y] + 6, a3);
++    }
++    for (int y = 0; y < 8; ++y)
++    {
++        float64x2_t a0 = vdupq_n_f64(0.0), a1 = a0, a2 = a0, a3 = a0;
++        for (int v = 0; v < 8; ++v)
+         {
+-            double s = 0.0;
+-            for (int u = 0; u < 8; ++u)
+-                s += kIdct.c[u][x] * block[y * 8 + u];
+-            tmp[y * 8 + x] = s;
++            if (!rowUsed[v])
++                continue;
++            const float64x2_t c = vdupq_n_f64(kIdct.c[v][y]);
++            a0 = vaddq_f64(a0, vmulq_f64(c, vld1q_f64(tmp[v] + 0)));
++            a1 = vaddq_f64(a1, vmulq_f64(c, vld1q_f64(tmp[v] + 2)));
++            a2 = vaddq_f64(a2, vmulq_f64(c, vld1q_f64(tmp[v] + 4)));
++            a3 = vaddq_f64(a3, vmulq_f64(c, vld1q_f64(tmp[v] + 6)));
+         }
+-    for (int x = 0; x < 8; ++x)
+-        for (int y = 0; y < 8; ++y)
++        vst1q_f64(out[y] + 0, a0);
++        vst1q_f64(out[y] + 2, a1);
++        vst1q_f64(out[y] + 4, a2);
++        vst1q_f64(out[y] + 6, a3);
++    }
++#else
++    for (int y = 0; y < 8; ++y)
 +    {
 +        double acc[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 +        bool any = false;
 +        for (int u = 0; u < 8; ++u)
          {
 -            double s = 0.0;
--            for (int u = 0; u < 8; ++u)
--                s += kIdct.c[u][x] * block[y * 8 + u];
--            tmp[y * 8 + x] = s;
+-            for (int v = 0; v < 8; ++v)
+-                s += kIdct.c[v][y] * tmp[v * 8 + x];
+-            block[y * 8 + x] = static_cast<int16_t>(clampInt(static_cast<int>(std::floor(s + 0.5)), -256, 255));
 +            const int16_t b = block[y * 8 + u];
 +            if (b == 0)
 +                continue;
@@ -14771,8 +14899,6 @@ index e7cf0c1..c589e5f 100644
 +            for (int x = 0; x < 8; ++x)
 +                acc[x] += kIdct.c[u][x] * bd;
          }
--    for (int x = 0; x < 8; ++x)
--        for (int y = 0; y < 8; ++y)
 +        rowUsed[y] = any;
 +        for (int x = 0; x < 8; ++x)
 +            tmp[y][x] = acc[x];
@@ -14781,20 +14907,20 @@ index e7cf0c1..c589e5f 100644
 +    {
 +        double acc[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 +        for (int v = 0; v < 8; ++v)
-         {
--            double s = 0.0;
--            for (int v = 0; v < 8; ++v)
--                s += kIdct.c[v][y] * tmp[v * 8 + x];
--            block[y * 8 + x] = static_cast<int16_t>(clampInt(static_cast<int>(std::floor(s + 0.5)), -256, 255));
++        {
 +            if (!rowUsed[v])
 +                continue;
 +            const double c = kIdct.c[v][y];
 +            for (int x = 0; x < 8; ++x)
 +                acc[x] += c * tmp[v][x];
-         }
++        }
 +        for (int x = 0; x < 8; ++x)
-+            block[y * 8 + x] = static_cast<int16_t>(clampInt(static_cast<int>(std::floor(acc[x] + 0.5)), -256, 255));
++            out[y][x] = acc[x];
 +    }
++#endif
++    for (int y = 0; y < 8; ++y)
++        for (int x = 0; x < 8; ++x)
++            block[y * 8 + x] = static_cast<int16_t>(clampInt(static_cast<int>(std::floor(out[y][x] + 0.5)), -256, 255));
  }
  
  void Ps2Ipu::cscMacroblock(const uint8_t *y, const uint8_t *cb, const uint8_t *cr, bool rgb16, bool dither,
@@ -14806,10 +14932,74 @@ index e7cf0c1..c589e5f 100644
 +    out.resize(at + (rgb16 ? 512u : 1024u));
 +    uint8_t *dst = out.data() + at;
 +    const bool th = m_th0 != 0 || m_th1 != 0;
++#if defined(__aarch64__)
++    // RGB32 en ARM: las mismas cuentas enteras con NEON, 4 píxeles por registro (desplazamientos aritméticos
++    // como los de C++ con signo). Probado igual que el bucle de abajo con todas las entradas.
++    if (!rgb16)
++    {
++        const int32x4_t k16 = vdupq_n_s32(16), k128 = vdupq_n_s32(128), zero = vdupq_n_s32(0), k255 = vdupq_n_s32(255);
++        const int32x4_t th0 = vdupq_n_s32(m_th0), th1 = vdupq_n_s32(m_th1);
++        for (int py = 0; py < 16; ++py)
++        {
++            // Croma de la fila, cada muestra repetida para sus dos píxeles
++            const uint8x8_t cb8 = vld1_u8(cb + (py >> 1) * 8), cr8 = vld1_u8(cr + (py >> 1) * 8);
++            const uint8x8x2_t cbz = vzip_u8(cb8, cb8), crz = vzip_u8(cr8, cr8);
++            const uint8x16_t cb16 = vcombine_u8(cbz.val[0], cbz.val[1]), cr16 = vcombine_u8(crz.val[0], crz.val[1]);
++            const uint8x16_t y16 = vld1q_u8(y + py * 16);
++            int32x4_t R[4], G[4], B[4], A[4];
++            for (int q = 0; q < 4; ++q)
++            {
++                auto widen = [q](uint8x16_t v) {
++                    const uint16x8_t h = q < 2 ? vmovl_u8(vget_low_u8(v)) : vmovl_u8(vget_high_u8(v));
++                    return vreinterpretq_s32_u32((q & 1) ? vmovl_u16(vget_high_u16(h)) : vmovl_u16(vget_low_u16(h)));
++                };
++                const int32x4_t Y = widen(y16), Cb = vsubq_s32(widen(cb16), k128), Cr = vsubq_s32(widen(cr16), k128);
++                const int32x4_t lum = vshrq_n_s32(vmulq_n_s32(vmaxq_s32(zero, vsubq_s32(Y, k16)), 0x95), 6);
++                const int32x4_t rcr = vshrq_n_s32(vmulq_n_s32(Cr, 0xCC), 6);
++                const int32x4_t gcr = vshrq_n_s32(vmulq_n_s32(Cr, -0x68), 6);
++                const int32x4_t gcb = vshrq_n_s32(vmulq_n_s32(Cb, -0x32), 6);
++                const int32x4_t bcb = vshrq_n_s32(vmulq_n_s32(Cb, 0x102), 6);
++                const int32x4_t one = vdupq_n_s32(1);
++                int32x4_t r = vminq_s32(vmaxq_s32(vshrq_n_s32(vaddq_s32(vaddq_s32(lum, rcr), one), 1), zero), k255);
++                int32x4_t g = vminq_s32(vmaxq_s32(vshrq_n_s32(vaddq_s32(vaddq_s32(vaddq_s32(lum, gcr), gcb), one), 1), zero), k255);
++                int32x4_t b = vminq_s32(vmaxq_s32(vshrq_n_s32(vaddq_s32(vaddq_s32(lum, bcb), one), 1), zero), k255);
++                int32x4_t a = vdupq_n_s32(0x80);
++                if (th)
++                {
++                    const uint32x4_t below0 = vandq_u32(vandq_u32(vcltq_s32(r, th0), vcltq_s32(g, th0)), vcltq_s32(b, th0));
++                    const uint32x4_t below1 = vandq_u32(vandq_u32(vcltq_s32(r, th1), vcltq_s32(g, th1)), vcltq_s32(b, th1));
++                    a = vbslq_s32(below1, vdupq_n_s32(0x40), a);
++                    a = vbslq_s32(below0, zero, a);
++                    r = vbslq_s32(below0, zero, r);
++                    g = vbslq_s32(below0, zero, g);
++                    b = vbslq_s32(below0, zero, b);
++                }
++                R[q] = r;
++                G[q] = g;
++                B[q] = b;
++                A[q] = a;
++            }
++            // 0..255 en cada carril: estrechar a bytes no pierde nada
++            auto narrow = [](const int32x4_t *v) {
++                const uint16x8_t lo = vcombine_u16(vmovn_u32(vreinterpretq_u32_s32(v[0])), vmovn_u32(vreinterpretq_u32_s32(v[1])));
++                const uint16x8_t hi = vcombine_u16(vmovn_u32(vreinterpretq_u32_s32(v[2])), vmovn_u32(vreinterpretq_u32_s32(v[3])));
++                return vcombine_u8(vmovn_u16(lo), vmovn_u16(hi));
++            };
++            uint8x16x4_t px;
++            px.val[0] = narrow(R);
++            px.val[1] = narrow(G);
++            px.val[2] = narrow(B);
++            px.val[3] = narrow(A);
++            vst4q_u8(dst, px);
++            dst += 64;
++        }
++        return;
++    }
++#endif
      for (int py = 0; py < 16; ++py)
      {
          for (int px = 0; px < 16; ++px)
-@@ -892,7 +983,7 @@ void Ps2Ipu::cscMacroblock(const uint8_t *y, const uint8_t *cb, const uint8_t *c
+@@ -892,7 +1115,7 @@ void Ps2Ipu::cscMacroblock(const uint8_t *y, const uint8_t *cb, const uint8_t *c
              int g = clampInt((lum + gcr + gcb + 1) >> 1, 0, 255);
              int b = clampInt((lum + bcb + 1) >> 1, 0, 255);
              int a = 0x80;
@@ -14818,7 +15008,7 @@ index e7cf0c1..c589e5f 100644
              {
                  if (r < m_th0 && g < m_th0 && b < m_th0)
                  {
-@@ -906,10 +997,11 @@ void Ps2Ipu::cscMacroblock(const uint8_t *y, const uint8_t *cb, const uint8_t *c
+@@ -906,10 +1129,11 @@ void Ps2Ipu::cscMacroblock(const uint8_t *y, const uint8_t *cb, const uint8_t *c
              }
              if (!rgb16)
              {
@@ -14834,7 +15024,7 @@ index e7cf0c1..c589e5f 100644
              }
              else
              {
-@@ -921,8 +1013,9 @@ void Ps2Ipu::cscMacroblock(const uint8_t *y, const uint8_t *cb, const uint8_t *c
+@@ -921,8 +1145,9 @@ void Ps2Ipu::cscMacroblock(const uint8_t *y, const uint8_t *cb, const uint8_t *c
                      b = clampInt(b + d, 0, 255);
                  }
                  const uint16_t c = static_cast<uint16_t>((r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10) | ((a == 0x40) ? 0x8000 : 0));
@@ -14846,7 +15036,7 @@ index e7cf0c1..c589e5f 100644
              }
          }
      }
-@@ -1105,10 +1198,15 @@ void Ps2Ipu::cmdBdec(uint32_t cmd)
+@@ -1105,10 +1330,15 @@ void Ps2Ipu::cmdBdec(uint32_t cmd)
              }
          }
      }
@@ -14864,7 +15054,7 @@ index e7cf0c1..c589e5f 100644
      };
      for (int k = 0; k < 256; ++k)
          emit(outY[k]);
-@@ -1177,12 +1275,25 @@ void Ps2Ipu::cmdCsc(uint32_t cmd)
+@@ -1177,12 +1407,25 @@ void Ps2Ipu::cmdCsc(uint32_t cmd)
      for (uint32_t m = 0; m < mbc; ++m)
      {
          uint8_t Y[256], Cb[64], Cr[64];
@@ -14897,7 +15087,7 @@ index e7cf0c1..c589e5f 100644
      }
  }
 diff --git a/ps2xRuntime/src/lib/ps2_memory.cpp b/ps2xRuntime/src/lib/ps2_memory.cpp
-index 2c4d0b2..1948d19 100644
+index 2c4d0b2..6e09143 100644
 --- a/ps2xRuntime/src/lib/ps2_memory.cpp
 +++ b/ps2xRuntime/src/lib/ps2_memory.cpp
 @@ -1,9 +1,11 @@
@@ -15232,7 +15422,84 @@ index 2c4d0b2..1948d19 100644
      if (m_rdram)
      {
          delete[] m_rdram;
-@@ -565,9 +873,13 @@ const uint8_t *PS2Memory::mapVuMemory(uint32_t physAddr, uint32_t size, uint32_t
+@@ -407,6 +715,9 @@ bool PS2Memory::initialize(size_t ramSize)
+ void PS2Memory::resetEeTimers() noexcept
+ {
+     m_eeTimers = {};
++    m_eeTimerLag = 0u;
++    m_eeTimerRoom = 0u;
++    m_eeTimerLatchedIrq = 0u;
+ }
+ 
+ uint32_t PS2Memory::advanceEeTimers(uint64_t eeCycles) noexcept
+@@ -422,6 +733,27 @@ uint32_t PS2Memory::advanceEeTimers(uint64_t eeCycles) noexcept
+     if (gifStatIt != m_ioRegisters.end())
+         gifStatIt->second &= ~kGifFqcMask;
+ 
++    m_eeTimerLag += eeCycles;
++    if (m_eeTimerLag < m_eeTimerRoom && m_eeTimerLatchedIrq == 0u)
++        return 0u;
++    const uint32_t latched = m_eeTimerLatchedIrq;
++    m_eeTimerLatchedIrq = 0u;
++    return applyEeTimerLag() | latched;
++}
++
++// Antes de leer o escribir un temporizador: que tenga los ciclos que le faltan. Por cómo se calcula
++// m_eeTimerRoom no puede saltar ninguna interrupción aquí; si saltara, se entrega en el siguiente punto
++// de control (m_eeTimerLatchedIrq).
++void PS2Memory::syncEeTimers() noexcept
++{
++    if (m_eeTimerLag != 0u)
++        m_eeTimerLatchedIrq |= applyEeTimerLag();
++}
++
++uint32_t PS2Memory::applyEeTimerLag() noexcept
++{
++    const uint64_t eeCycles = m_eeTimerLag;
++    m_eeTimerLag = 0u;
+     uint32_t interruptMask = 0u;
+     for (size_t index = 0; index < m_eeTimers.size(); ++index)
+     {
+@@ -482,11 +814,37 @@ uint32_t PS2Memory::advanceEeTimers(uint64_t eeCycles) noexcept
+             interruptMask |= 1u << index;
+         }
+     }
++
++    // Ciclos que se pueden juntar antes del próximo cambio que no sea solo sumar a la cuenta: comparación
++    // con vuelta a cero (ZRET, cambia la cuenta aunque no avise), o una bandera de comparación o
++    // desbordamiento que se va a poner. Con menos ciclos que eso, ticks < distancia en todos.
++    uint64_t room = std::numeric_limits<uint64_t>::max();
++    for (const EeTimer &timer : m_eeTimers)
++    {
++        if ((timer.mode & kEeTimerModeCue) == 0u)
++            continue;
++        const uint32_t count = timer.count & 0xFFFFu;
++        const uint64_t compareDistance = ticksUntilMatch(count, timer.compare & 0xFFFFu);
++        const uint64_t overflowDistance = 0x10000ull - count;
++        const bool zeroReturn = (timer.mode & kEeTimerModeZret) != 0u;
++        uint64_t ticks = std::numeric_limits<uint64_t>::max();
++        if (zeroReturn || ((timer.mode & kEeTimerModeCmpe) != 0u && (timer.mode & kEeTimerModeEquf) == 0u))
++            ticks = compareDistance;
++        if ((timer.mode & kEeTimerModeOvfe) != 0u && (timer.mode & kEeTimerModeOvff) == 0u)
++            ticks = std::min(ticks, overflowDistance);
++        if (ticks == std::numeric_limits<uint64_t>::max())
++            continue;
++        const uint64_t clockHz = kEeTimerClockHz[timer.mode & kEeTimerModeClksMask];
++        const uint64_t numerator = ticks * kEeClockHz - timer.clockRemainder;
++        room = std::min(room, (numerator + clockHz - 1u) / clockHz);
++    }
++    m_eeTimerRoom = room;
+     return interruptMask;
+ }
+ 
+-uint64_t PS2Memory::cyclesUntilNextEeTimerInterrupt() const noexcept
++uint64_t PS2Memory::cyclesUntilNextEeTimerInterrupt() noexcept
+ {
++    syncEeTimers();
+     uint64_t nearest = std::numeric_limits<uint64_t>::max();
+     for (const EeTimer &timer : m_eeTimers)
+     {
+@@ -565,9 +923,13 @@ const uint8_t *PS2Memory::mapVuMemory(uint32_t physAddr, uint32_t size, uint32_t
      }
      if (const uint8_t *ptr = mapRange(PS2_VU1_CODE_BASE, PS2_VU1_CODE_SIZE, m_vu1Code))
      {
@@ -15247,7 +15514,7 @@ index 2c4d0b2..1948d19 100644
  }
  
  uint32_t PS2Memory::translateAddress(uint32_t virtualAddress)
-@@ -978,6 +1290,9 @@ void PS2Memory::write32(uint32_t address, uint32_t value)
+@@ -978,6 +1340,9 @@ void PS2Memory::write32(uint32_t address, uint32_t value)
          }
          else if (uint64_t *reg = gsRegPtr(gs_regs, address))
          {
@@ -15257,7 +15524,7 @@ index 2c4d0b2..1948d19 100644
              uint64_t mask = 0xFFFFFFFFULL << (off * 8);
              uint64_t newVal = (*reg & ~mask) | ((uint64_t)value << (off * 8));
              static const bool trace = std::getenv("FK_TRACE_GS") != nullptr;
-@@ -1043,6 +1358,8 @@ void PS2Memory::write64(uint32_t address, uint64_t value)
+@@ -1043,6 +1408,8 @@ void PS2Memory::write64(uint32_t address, uint64_t value)
              static const bool trace = std::getenv("FK_TRACE_GS") != nullptr;
              if (trace && (regOff == 0u || regOff == 0x20u || regOff == 0x70u || regOff == 0x80u))
                  std::fprintf(stderr, "[fk-gs] write64 priv+%03x = %llx\n", regOff, (unsigned long long)value);
@@ -15266,7 +15533,7 @@ index 2c4d0b2..1948d19 100644
              *reg = value;
          }
          return;
-@@ -1110,6 +1427,12 @@ void PS2Memory::write128(uint32_t address, __m128i value)
+@@ -1110,6 +1477,12 @@ void PS2Memory::write128(uint32_t address, __m128i value)
      {
          alignas(16) uint8_t fifoData[16];
          _mm_storeu_si128(reinterpret_cast<__m128i *>(fifoData), value);
@@ -15279,16 +15546,40 @@ index 2c4d0b2..1948d19 100644
          processVIF1Data(fifoData, sizeof(fifoData));
          return;
      }
-@@ -1153,6 +1476,8 @@ void PS2Memory::write128(uint32_t address, __m128i value)
+@@ -1153,10 +1526,32 @@ void PS2Memory::write128(uint32_t address, __m128i value)
  
  bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
  {
 +    if (isGsPathRegister(address))
 +        fkGsPathSync("io_w", address);
++    // Diagnóstico (motos que desaparecen): el control de parada del DMAC (D_CTRL.STS/STD, D_STADR) no está
++    // emulado y las cadenas se copian al lanzarlas. Si el juego lo activa, sale aquí.
++    if (address == 0x1000E000u || address == 0x1000E030u)
++    {
++        static uint32_t lastCtrl = ~0u, avisos = 0;
++        if (address == 0x1000E000u && value != lastCtrl && avisos < 40)
++        {
++            ++avisos;
++            lastCtrl = value;
++            std::fprintf(stderr, "[fk-dmac] D_CTRL=%08x (STS=%u STD=%u RCYC=%u)%s\n", value, (value >> 4) & 3u, (value >> 6) & 3u,
++                         (value >> 8) & 7u, ((value >> 4) & 0xFu) ? " control de parada ACTIVO" : "");
++        }
++        else if (address == 0x1000E030u && avisos < 40)
++        {
++            ++avisos;
++            std::fprintf(stderr, "[fk-dmac] D_STADR=%08x\n", value);
++        }
++    }
      size_t timerIndex = 0u;
      uint32_t timerOffset = 0u;
      if (decodeEeTimerRegister(address, timerIndex, timerOffset))
-@@ -1387,6 +1712,29 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
+     {
++        syncEeTimers();
++        m_eeTimerRoom = 0u; // el siguiente punto de control recalcula el margen con el valor nuevo
+         EeTimer &timer = m_eeTimers[timerIndex];
+         switch (timerOffset)
+         {
+@@ -1387,6 +1782,29 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
  
                  if (mode == 0 && qwc > 0)
                  {
@@ -15318,7 +15609,7 @@ index 2c4d0b2..1948d19 100644
                      enqueueTransfer(madr, qwc);
                  }
                  else if (mode == 1)
-@@ -1396,8 +1744,13 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
+@@ -1396,8 +1814,13 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                      uint32_t asr1 = m_ioRegisters[channelBase + 0x50];
                      uint32_t asp = (chcr >> 4) & 0x3u;
                      const bool tieEnabled = (chcr & (1u << 7)) != 0u;
@@ -15333,7 +15624,7 @@ index 2c4d0b2..1948d19 100644
  
                      auto appendData = [&](uint32_t srcAddr, uint32_t qwCount)
                      {
-@@ -1428,6 +1781,24 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
+@@ -1428,6 +1851,24 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                                  chunk = maxSz2 - src;
                              if (chunk == 0)
                                  break;
@@ -15358,7 +15649,7 @@ index 2c4d0b2..1948d19 100644
                              chainBuf.insert(chainBuf.end(), base2 + src, base2 + src + chunk);
                              bytes -= chunk;
                              src += chunk;
-@@ -1573,6 +1944,39 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
+@@ -1573,6 +2014,39 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                              break;
                      }
  
@@ -15398,7 +15689,7 @@ index 2c4d0b2..1948d19 100644
                      m_ioRegisters[channelBase + 0x30] = tagAddr;
                      m_ioRegisters[channelBase + 0x40] = asr0;
                      m_ioRegisters[channelBase + 0x50] = asr1;
-@@ -1580,6 +1984,8 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
+@@ -1580,6 +2054,8 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                      chcr = (chcr & 0x0000FFFFu) | (lastTagUpper << 16);
                      m_ioRegisters[channelBase + 0x00] = chcr;
  
@@ -15407,7 +15698,7 @@ index 2c4d0b2..1948d19 100644
                      if (!chainBuf.empty())
                      {
                          PendingTransfer pt;
-@@ -1636,6 +2042,37 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
+@@ -1636,6 +2112,37 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
      return false;
  }
  
@@ -15445,7 +15736,7 @@ index 2c4d0b2..1948d19 100644
  bool PS2Memory::tryProcessScratchpadDma(uint32_t channelBase, uint32_t chcr)
  {
      static constexpr uint32_t kSprFromChannel = 0x1000D000u;
-@@ -1666,14 +2103,12 @@ bool PS2Memory::tryProcessScratchpadDma(uint32_t channelBase, uint32_t chcr)
+@@ -1666,14 +2173,12 @@ bool PS2Memory::tryProcessScratchpadDma(uint32_t channelBase, uint32_t chcr)
          uint32_t asp = (chcr >> 4) & 3u;
          auto toScratch = [&](const uint8_t *src, uint32_t bytes)
          {
@@ -15462,7 +15753,7 @@ index 2c4d0b2..1948d19 100644
              sadr = (sadr + bytes) & (PS2_SCRATCHPAD_SIZE - 1u);
          };
          std::vector<uint8_t> buf;
-@@ -1916,6 +2351,54 @@ void PS2Memory::processPendingTransfers()
+@@ -1916,6 +2421,54 @@ void PS2Memory::processPendingTransfers()
          gifStat = (gifStat & ~kGifFqcMask) | (observedGifQwc << 24u);
      }
  
@@ -15517,7 +15808,7 @@ index 2c4d0b2..1948d19 100644
      for (size_t idx = 0; idx < m_pendingGifTransfers.size(); ++idx)
      {
          auto &p = m_pendingGifTransfers[idx];
-@@ -2039,6 +2522,36 @@ void PS2Memory::processPendingTransfers()
+@@ -2039,6 +2592,36 @@ void PS2Memory::processPendingTransfers()
      m_pendingVif0Transfers.clear();
  
      const bool hadVif1 = !m_pendingVif1Transfers.empty();
@@ -15554,7 +15845,7 @@ index 2c4d0b2..1948d19 100644
      for (auto &p : m_pendingVif1Transfers)
      {
          if (!p.chainData.empty())
-@@ -2096,7 +2609,7 @@ void PS2Memory::processPendingTransfers()
+@@ -2096,7 +2679,7 @@ void PS2Memory::processPendingTransfers()
      }
      m_pendingVif1Transfers.clear();
  
@@ -15563,7 +15854,7 @@ index 2c4d0b2..1948d19 100644
          m_gifArbiter->drain();
  
      static constexpr uint32_t GIF_CHANNEL = 0x1000A000;
-@@ -2146,6 +2659,7 @@ void PS2Memory::queueCompletedDmacCause(uint32_t cause)
+@@ -2146,6 +2729,7 @@ void PS2Memory::queueCompletedDmacCause(uint32_t cause)
  {
      std::lock_guard<std::mutex> lock(m_completedDmacMutex);
      m_completedDmacCauses.push_back(cause);
@@ -15571,7 +15862,7 @@ index 2c4d0b2..1948d19 100644
  }
  
  std::vector<uint32_t> PS2Memory::consumeCompletedDmacCauses()
-@@ -2153,6 +2667,7 @@ std::vector<uint32_t> PS2Memory::consumeCompletedDmacCauses()
+@@ -2153,6 +2737,7 @@ std::vector<uint32_t> PS2Memory::consumeCompletedDmacCauses()
      std::lock_guard<std::mutex> lock(m_completedDmacMutex);
      std::vector<uint32_t> causes;
      causes.swap(m_completedDmacCauses);
@@ -15579,7 +15870,7 @@ index 2c4d0b2..1948d19 100644
      return causes;
  }
  
-@@ -2185,6 +2700,30 @@ void PS2Memory::submitGifPacket(GifPathId pathId, const uint8_t *data, uint32_t
+@@ -2185,6 +2770,30 @@ void PS2Memory::submitGifPacket(GifPathId pathId, const uint8_t *data, uint32_t
      if (!data || sizeBytes < 16)
          return;
  
@@ -15610,7 +15901,7 @@ index 2c4d0b2..1948d19 100644
      if (pathId == GifPathId::Path3)
      {
          if (m_path3Masked)
-@@ -2195,13 +2734,12 @@ void PS2Memory::submitGifPacket(GifPathId pathId, const uint8_t *data, uint32_t
+@@ -2195,13 +2804,12 @@ void PS2Memory::submitGifPacket(GifPathId pathId, const uint8_t *data, uint32_t
          flushMaskedPath3Packets(false);
      }
  
@@ -15627,7 +15918,7 @@ index 2c4d0b2..1948d19 100644
  }
  
  void PS2Memory::processGIFPacket(uint32_t srcPhysAddr, uint32_t qwCount)
-@@ -2517,6 +3055,8 @@ int PS2Memory::pollDmaRegisters()
+@@ -2517,10 +3125,13 @@ int PS2Memory::pollDmaRegisters()
  
  uint32_t PS2Memory::readIORegister(uint32_t address)
  {
@@ -15636,7 +15927,12 @@ index 2c4d0b2..1948d19 100644
      size_t timerIndex = 0u;
      uint32_t timerOffset = 0u;
      if (decodeEeTimerRegister(address, timerIndex, timerOffset))
-@@ -2773,8 +3313,7 @@ bool PS2Memory::copyGuestBytes(uint32_t address, uint8_t *dst, uint32_t size)
+     {
++        syncEeTimers();
+         const EeTimer &timer = m_eeTimers[timerIndex];
+         switch (timerOffset)
+         {
+@@ -2773,8 +3384,7 @@ bool PS2Memory::copyGuestBytes(uint32_t address, uint8_t *dst, uint32_t size)
      // Direcciones de DMA: bit 31 (SPR) = scratchpad; si no, RAM principal.
      if ((address & 0x80000000u) || (address & 0xF0000000u) == 0x70000000u)
      {
@@ -15646,7 +15942,7 @@ index 2c4d0b2..1948d19 100644
          return true;
      }
      const uint32_t phys = address & PS2_RAM_MASK;
-@@ -2788,8 +3327,7 @@ bool PS2Memory::storeGuestBytes(uint32_t address, const uint8_t *src, uint32_t s
+@@ -2788,8 +3398,7 @@ bool PS2Memory::storeGuestBytes(uint32_t address, const uint8_t *src, uint32_t s
  {
      if ((address & 0x80000000u) || (address & 0xF0000000u) == 0x70000000u)
      {
@@ -15656,6 +15952,25 @@ index 2c4d0b2..1948d19 100644
          return true;
      }
      const uint32_t phys = address & PS2_RAM_MASK;
+@@ -2843,8 +3452,16 @@ uint32_t PS2Memory::readIpuRegister(uint32_t address)
+ 
+ static bool fkTraceIpu()
+ {
+-    static const bool enabled = std::getenv("FK_TRACE_IPU") != nullptr;
+-    return enabled;
++    // Atómico relajado: se mira en cada lectura de registro del IPU (en las películas, miles por cuadro) y
++    // un "static const" cuesta una carga con adquisición cada vez
++    static std::atomic<int> enabled{-1};
++    int v = enabled.load(std::memory_order_relaxed);
++    if (v < 0)
++    {
++        v = std::getenv("FK_TRACE_IPU") != nullptr ? 1 : 0;
++        enabled.store(v, std::memory_order_relaxed);
++    }
++    return v != 0;
+ }
+ 
+ void PS2Memory::writeIpuRegister(uint32_t address, uint32_t value)
 diff --git a/ps2xRuntime/src/lib/ps2_pad.cpp b/ps2xRuntime/src/lib/ps2_pad.cpp
 index 8590f14..263cb53 100644
 --- a/ps2xRuntime/src/lib/ps2_pad.cpp

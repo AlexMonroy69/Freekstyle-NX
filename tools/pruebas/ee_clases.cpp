@@ -1,6 +1,6 @@
 // Prueba de la tabla de clases de dirección del código traducido (g_ps2AddrClass, ps2_memory.cpp): para las
 // 2^32 direcciones y los 5 tamaños de acceso, cada uno debe ir al mismo sitio que con Ps2IsSpecialAddress.
-//   cd work/PS2Recomp/ps2xRuntime && g++ -std=gnu++20 -O2 -Iinclude -I../ps2xIOP/include ../../../tools/ee_clases_test.cpp -o /tmp/clases && /tmp/clases
+//   cd work/PS2Recomp/ps2xRuntime && g++ -std=gnu++20 -O2 -Iinclude -I../ps2xIOP/include ../../../tools/pruebas/ee_clases.cpp -o /tmp/clases && /tmp/clases
 #include "runtime/ps2_address.h"
 #include <cstdio>
 uint8_t g_ps2AddrClass[4096];

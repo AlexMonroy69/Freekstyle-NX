@@ -40,7 +40,7 @@ Este repositorio **no contiene ningún archivo del juego**. Cada usuario debe ap
 | `tools/vu_aotdiff.cpp` | Reproduce una diferencia entre AOT e intérprete guardada por `FK_VU_AOT_CHECK=/carpeta` |
 | `tools/vu1_grabacion.py` | Separa una grabación de VU1 hecha con el botón (`grabaciones/vu1NNNN.bin`) en los archivos de `FK_DUMP_VU1` para `tools/vu1_replay.cpp` |
 | `tools/gs_quien_pinta.cpp` | Reproduce una grabación del GS con el rasterizador por CPU y dice qué primitivas cambian un rectángulo del búfer de color, con todo su estado (textura, prueba alfa, mezcla, Z), y a qué búferes dibuja el vsync |
-| `tools/ee_clases_test.cpp` | Comprueba con las 2^32 direcciones que la tabla de clases de dirección del código traducido decide lo mismo que `Ps2IsSpecialAddress` |
+| `tools/pruebas/` | Pruebas de equivalencia de las optimizaciones (cada archivo dice cómo compilarlo): tabla de clases de dirección del EE con las 2^32 direcciones, árbitro GIF, desempaquetado VIF con máscara, IDCT y conversión de color del IPU con NEON (estas dos en ARM, con qemu) |
 | `tools/perfil_switch.py` | Lee el `perfil.bin` del perfil por muestreo de la Switch (`FK_PERFIL`) con el `.elf` de esa compilación: por ventana de 20 s y por hilo, las funciones donde está (propio), las del juego con lo que llaman y quién llama a las del runtime |
 | `tools/vu_aot_bench.cpp` | Banco de pruebas del AOT de VU sin los datos del juego: casos aleatorios con el microcódigo real, hash de todo el estado que toca el AOT y tiempo. Para validar un cambio del generador: misma salida con el AOT antiguo y el nuevo. Compilado para ARM (`-DBANCO_SOLO_VU`) corre con qemu |
 | `tools/ipu_lsc_test.cpp` | Prueba aislada del IPU: decodifica una imagen `.LSC` |

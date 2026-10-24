@@ -38,6 +38,7 @@ Este repositorio **no contiene ningún archivo del juego**. Cada usuario debe ap
 | `tools/comparar.sh` | Corre la misma carrera con varias configuraciones (variables de entorno) y resume la media de `[fk-prof]` de cada una: `tools/comparar.sh 200 "-" "FK_GS_FRONTEND_THREAD=1"` |
 | `tools/gen_fkgl.py` | Regenera `fk_gl.h`/`fk_gl.cpp` (cargador mínimo de OpenGL del dibujador por GPU) con las funciones y constantes que usan sus fuentes |
 | `tools/vu_aotdiff.cpp` | Reproduce una diferencia entre AOT e intérprete guardada por `FK_VU_AOT_CHECK=/carpeta` |
+| `tools/vu1_grabacion.py` | Separa una grabación de VU1 hecha con el botón (`grabaciones/vu1NNNN.bin`) en los archivos de `FK_DUMP_VU1` para `tools/vu1_replay.cpp` |
 | `tools/vu_aot_bench.cpp` | Banco de pruebas del AOT de VU sin los datos del juego: casos aleatorios con el microcódigo real, hash de todo el estado que toca el AOT y tiempo. Para validar un cambio del generador: misma salida con el AOT antiguo y el nuevo. Compilado para ARM (`-DBANCO_SOLO_VU`) corre con qemu |
 | `tools/ipu_lsc_test.cpp` | Prueba aislada del IPU: decodifica una imagen `.LSC` |
 | `tools/ipu_mpeg_test.cpp` | Prueba aislada del IPU con MPEG-2 real (imagen I comparada con una referencia) |
@@ -74,6 +75,7 @@ En la Switch el runtime usa raylib sobre SDL2 + EGL/OpenGL de Mesa (nouveau). Lo
 - un solo hilo usa OpenGL: el del GS dibuja y presenta en pantalla (Mesa nouveau no aguanta dos hilos con contextos a la vez); `FK_SWITCH_PRESENTAR=principal` vuelve al sistema anterior;
 - sonido por SDL2 (miniaudio no tiene salida para la Switch);
 - L3 + R3 guarda una captura del cuadro en `switch/freekstyle/capturas/` (la captura del sistema no funciona con homebrew).
+- **R (o ZR) + L3 + R3**: además de la captura, graba ese vsync para reproducirlo fuera del juego: `grabaciones/gsNNNN.bin` (VRAM + órdenes del GS, para `tools/gs_gpu_compare.cpp` y `tools/gs_replay.cpp`) y `grabaciones/vu1NNNN.bin` (todas las llamadas de VU1 del vsync; `tools/vu1_grabacion.py` las separa para `tools/vu1_replay.cpp`).
 
 | Opción (Switch) | Por defecto | Qué hace |
 |---|---|---|

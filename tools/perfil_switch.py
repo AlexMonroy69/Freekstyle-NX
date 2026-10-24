@@ -53,12 +53,54 @@ class Nombres:
             a = self.base + off
             i = bisect.bisect_right(self.dirs, a) - 1
             n = self.nombres[i] if i >= 0 else '?'
-            # sin los argumentos (más corto)
-            p = n.find('(')
+            # sin los argumentos (más corto); "(anonymous namespace)" no es la lista de argumentos
+            corto = n.replace('(anonymous namespace)', '{anon}')
+            p = corto.find('(')
             if p > 0:
-                n = n[:p]
+                n = corto[:p]
             self.cache[off] = n
         return n
+
+
+def texto_elf(elf):
+    """Bytes del segmento ejecutable que empieza en la dirección 0 (el .text del .nro)."""
+    data = open(elf, 'rb').read()
+    phoff, = struct.unpack_from('<Q', data, 0x20)
+    phentsize, phnum = struct.unpack_from('<HH', data, 0x36)
+    for i in range(phnum):
+        p_type, p_flags, p_offset, p_vaddr, _, p_filesz = struct.unpack_from('<IIQQQQ', data, phoff + i * phentsize)
+        if p_type == 1 and (p_flags & 1) and p_vaddr == 0:
+            return data[p_offset:p_offset + p_filesz]
+    return b''
+
+
+def corregir_base(ventanas, elf):
+    """El .nro de 24-10 02:02 apuntó direcciones absolutas (32 bits bajos) en vez de relativas: se busca la base
+    con la que las direcciones de vuelta de los marcos caen justo detrás de una llamada (BL/BLR)."""
+    texto = texto_elf(elf)
+    rets = sorted({d for v in ventanas for h in v[2] for _, dirs in h[3] for d in dirs[2:] if d not in (0, FUERA)})
+    if not rets or rets[-1] < len(texto):
+        return ventanas
+    muestra = rets[::max(1, len(rets) // 400)]
+
+    def es_llamada(w):
+        return (w >> 26) == 0b100101 or (w & 0xFFFFFC1F) == 0xD63F0000
+
+    mejor, base_ok = -1, 0
+    for base in range((rets[-1] - len(texto)) & ~0xFFF, rets[0] + 1, 0x1000):
+        ok = 0
+        for r in muestra:
+            a = r - base - 4
+            if 0 <= a < len(texto):
+                ok += es_llamada(struct.unpack_from('<I', texto, a)[0])
+        if ok > mejor:
+            mejor, base_ok = ok, base
+    print('(direcciones absolutas: base del .nro 0x%x, %d de %d vueltas detrás de una llamada)' % (base_ok, mejor, len(muestra)))
+
+    def rel(d):
+        return d if d in (0, FUERA) else (d - base_ok) & 0xFFFFFFFF
+    return [(num, ms, [(m, p, f, [(veces, tuple(rel(d) for d in dirs)) for veces, dirs in pilas]) for m, p, f, pilas in hilos])
+            for num, ms, hilos in ventanas]
 
 
 def es_juego(n):
@@ -131,7 +173,7 @@ def main():
     sel = args[2] if len(args) > 2 else None
     global nombre_de
     nombre_de = Nombres(elf)
-    ventanas = leer(path)
+    ventanas = corregir_base(leer(path), elf)
     if sel:
         if '-' in sel:
             a, b = map(int, sel.split('-'))

@@ -259,6 +259,8 @@ Variables de entorno del runtime parcheado:
 | `FK_GS_WATCHDOG=0` | Desactiva el vigilante que, si los vsync se paran 6 s, imprime `[fk-cuelgue]` con el estado del hilo del GS y de los hilos de rasterizado |
 | `FK_GS_RECORD=vsync:archivo` | Graba la VRAM y todas las órdenes del GS de ese vsync (para `tools/gs_replay.cpp`) |
 | `FK_VU_AOT=0` | Desactiva el microcódigo traducido (todo por el intérprete) |
+| `FK_VU_AOT_RUTA=0` | Desactiva la ruta rápida de los bloques traducidos (registros de la VU en variables locales y ciclos calculados al traducir; ver `emitFastPath` en `tools/vu1aot_gen.cpp`). Mismo resultado con y sin ella |
+| `FK_VU_AOT_SIN_RUTA=1` (al compilar) | El traductor no genera la ruta rápida (para comparar) |
 | `FK_VU_AOT_NONORM=1` (al compilar) | El traductor de VU1 normaliza siempre las entradas de las FMAC (por defecto se lo salta cuando sabe que el carril lo escribió otra FMAC del mismo bloque); solo para comparar |
 | `FK_VU_AOT_FLAGS=1` (al compilar) | Calcula las banderas MAC/STATUS en todas las FMAC traducidas. Por defecto solo en las que algún `FMAND/FMEQ/FMOR` puede llegar a leer (el resto va por la vía vectorial, 4 carriles a la vez) |
 | `FK_IOP_BATCH=n` | Ciclos del EE que se acumulan antes de hacer avanzar al IOP (por defecto 1024, ~3,5 µs; `8` = como antes, en cada llamada entre funciones) |

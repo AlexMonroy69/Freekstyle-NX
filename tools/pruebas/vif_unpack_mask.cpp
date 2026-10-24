@@ -10,13 +10,15 @@ namespace {
     void unpackMasked(uint8_t *vuData, const uint8_t *src, uint32_t count, uint32_t vuAddr, uint32_t cl, uint32_t wl, bool zeroExtend,
                       uint32_t mask, const uint32_t *row, const uint32_t *col)
     {
+        // Vectores de 4 palabras (NEON en ARM): cada elemento es un "y"/"o" de 16 bytes
+        typedef uint32_t v4u __attribute__((vector_size(16)));
         constexpr uint32_t comps = VN + 1u;
         constexpr uint32_t bytes = (VL == 3u) ? 2u : comps * (VL == 0u ? 4u : VL == 1u ? 2u : 1u);
         // Campos que vienen del dato: con menos de 4 componentes (y sin repetir una sola), los que no
         // traen dato se quedan como estaban
         constexpr bool hasLane[4] = {true, VL == 3u || comps == 1u || comps > 1u, VL == 3u || comps == 1u || comps > 2u,
                                      VL == 3u || comps == 1u || comps > 3u};
-        uint32_t selData[4][4], selOld[4][4], fixed[4][4];
+        v4u selData[4], selOld[4], fixed[4];
         for (uint32_t p = 0; p < 4u; ++p)
         {
             const uint32_t m = mask >> (p * 8u);
@@ -37,8 +39,8 @@ namespace {
             const uint32_t destVec = (cl == wl) ? ((vuAddr + i) & 0x3FFu) : ((vuAddr + cycleBase + cyclePos) & 0x3FFu);
             uint8_t *dst = vuData + destVec * 16u;
             const uint8_t *sv = src + i * bytes;
-            uint32_t old[4], v[4] = {0u, 0u, 0u, 0u};
-            std::memcpy(old, dst, 16);
+            v4u old, v = {0u, 0u, 0u, 0u};
+            std::memcpy(&old, dst, 16);
             if constexpr (VL == 3u)
             {
                 uint16_t packed;
@@ -48,14 +50,20 @@ namespace {
                 v[2] = ((packed >> 10) & 0x1Fu) << 3;
                 v[3] = ((packed >> 15) & 0x01u) << 7;
             }
+            else if constexpr (VL == 0u && comps == 1u)
+            {
+                uint32_t x;
+                std::memcpy(&x, sv, 4);
+                v = v4u{x, x, x, x};
+            }
+            else if constexpr (VL == 0u)
+                std::memcpy(&v, sv, comps * 4u); // los campos sin dato quedan a 0 (la máscara no los usa)
             else
             {
                 uint32_t in[comps];
                 for (uint32_t c = 0; c < comps; ++c)
                 {
-                    if constexpr (VL == 0u)
-                        std::memcpy(&in[c], sv + c * 4u, 4);
-                    else if constexpr (VL == 1u)
+                    if constexpr (VL == 1u)
                     {
                         uint16_t raw;
                         std::memcpy(&raw, sv + c * 2u, 2);
@@ -65,15 +73,14 @@ namespace {
                         in[c] = zeroExtend ? static_cast<uint32_t>(sv[c]) : static_cast<uint32_t>(static_cast<int32_t>(static_cast<int8_t>(sv[c])));
                 }
                 if constexpr (comps == 1u)
-                    v[0] = v[1] = v[2] = v[3] = in[0];
+                    v = v4u{in[0], in[0], in[0], in[0]};
                 else
                     for (uint32_t c = 0; c < comps; ++c)
                         v[c] = in[c];
             }
             const uint32_t p = cyclePos > 3u ? 3u : cyclePos;
-            for (uint32_t f = 0; f < 4u; ++f)
-                old[f] = (v[f] & selData[p][f]) | (old[f] & selOld[p][f]) | fixed[p][f];
-            std::memcpy(dst, old, 16);
+            const v4u out = (v & selData[p]) | (old & selOld[p]) | fixed[p];
+            std::memcpy(dst, &out, 16);
             if (++cyclePos == wl)
             {
                 cyclePos = 0;

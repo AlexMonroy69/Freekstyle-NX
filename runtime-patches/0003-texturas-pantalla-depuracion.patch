@@ -1738,7 +1738,7 @@ index d0fc95d..e3884d3 100644
                          inst.rd, inst.rt, inst.rt, shuffle_pattern);
                  }
 diff --git a/ps2xRuntime/CMakeLists.txt b/ps2xRuntime/CMakeLists.txt
-index 5086ce3..4201f90 100644
+index 5086ce3..876d148 100644
 --- a/ps2xRuntime/CMakeLists.txt
 +++ b/ps2xRuntime/CMakeLists.txt
 @@ -47,6 +47,16 @@ if(ANDROID)
@@ -1795,12 +1795,13 @@ index 5086ce3..4201f90 100644
  endif()
  
  if(PS2X_IS_ANDROID)
-@@ -379,10 +405,15 @@ add_library(ps2_runtime STATIC
+@@ -379,10 +405,16 @@ add_library(ps2_runtime STATIC
      src/lib/game_overrides.cpp
      src/lib/gs/ps2_gif_arbiter.cpp
      src/lib/ps2_audio.cpp
 +    src/lib/fk_audio_stream.cpp
 +    src/lib/fk_platform.cpp
++    src/lib/fk_banco.cpp
      src/lib/ps2_audio_vag.cpp
      src/lib/gs/ps2_gs_memory.cpp
      src/lib/gs/gs_frontend.cpp
@@ -1811,7 +1812,7 @@ index 5086ce3..4201f90 100644
      src/lib/ps2_iop_host.cpp
      src/lib/ps2_memory.cpp
      src/lib/ps2_ipu.cpp
-@@ -513,6 +544,66 @@ target_link_libraries(ps2EntryRunner
+@@ -513,6 +545,66 @@ target_link_libraries(ps2EntryRunner
      ps2_runtime
  )
  
@@ -1878,7 +1879,7 @@ index 5086ce3..4201f90 100644
  if(PS2X_ENABLE_DEBUG_UI AND NOT PS2X_IS_VITA AND NOT PS2X_IS_ANDROID)
      target_sources(ps2EntryRunner PRIVATE
          src/lib/ps2_debug_panel.cpp
-@@ -592,6 +683,32 @@ if(PS2X_IS_ANDROID)
+@@ -592,6 +684,32 @@ if(PS2X_IS_ANDROID)
      target_sources(ps2EntryRunner PRIVATE src/lib/ps2_android_runtime.cpp)
  endif()
  
@@ -3489,10 +3490,10 @@ index 67c8184..b16ca73 100644
      int32_t readBranchVi(uint8_t reg) const;
 diff --git a/ps2xRuntime/include/runtime/ps2_vu1_aot.h b/ps2xRuntime/include/runtime/ps2_vu1_aot.h
 new file mode 100644
-index 0000000..3362167
+index 0000000..dda9664
 --- /dev/null
 +++ b/ps2xRuntime/include/runtime/ps2_vu1_aot.h
-@@ -0,0 +1,926 @@
+@@ -0,0 +1,948 @@
 +#ifndef PS2_VU1_AOT_H
 +#define PS2_VU1_AOT_H
 +
@@ -3706,8 +3707,12 @@ index 0000000..3362167
 +    // resultado es idéntico al escalar.
 +    typedef float v4f __attribute__((vector_size(16)));
 +    typedef uint32_t v4u __attribute__((vector_size(16)));
-+    __attribute__((always_inline)) static inline v4f ldv(const float *p) { v4f v; std::memcpy(&v, p, 16); return v; }
-+    __attribute__((always_inline)) static inline void stv(float *p, v4f v) { std::memcpy(p, &v, 16); }
++    // Cargas y escrituras de 16 bytes directas a registros vectoriales (ldr/str q en ARM). Con memcpy, GCC
++    // a veces lo hacía con dos registros enteros (ldp x) y luego pasaba las mitades al registro vectorial
++    // (fmov + mov v.d[1]): en el Cortex-A57 cada paso entre los dos bancos cuesta varios ciclos.
++    typedef float v4fu __attribute__((vector_size(16), aligned(4), may_alias));
++    __attribute__((always_inline)) static inline v4f ldv(const void *p) { return *reinterpret_cast<const v4fu *>(p); }
++    __attribute__((always_inline)) static inline void stv(void *p, v4f v) { *reinterpret_cast<v4fu *>(p) = v; }
 +    __attribute__((always_inline)) static inline v4u bitsv(v4f v) { v4u b; std::memcpy(&b, &v, 16); return b; }
 +    __attribute__((always_inline)) static inline v4f floatv(v4u b) { v4f v; std::memcpy(&v, &b, 16); return v; }
 +    // nrm() en los 4 carriles: exponente 0 -> ±0, exponente 255 -> ±FLT_MAX
@@ -4257,8 +4262,13 @@ index 0000000..3362167
 +        I.noteWrite(I.m_cycle + 1u);
 +        if (I.m_activeVuData && addr + 16u <= I.m_activeVuDataSize)
 +        {
-+            // Escrituras de 32 bits con tipo (no memcpy): una copia de bytes puede pisar cualquier cosa y el
-+            // compilador volvía a leer de memoria los registros VF después de cada SQ
++            // Los cuatro carriles de una vez (16 bytes): una lectura posterior de 16 bytes recibe el dato
++            // directamente; con cuatro escrituras de 4 bytes el A57 tiene que esperar a que lleguen a la caché
++            if (laneMask == 15u)
++            {
++                stv(I.m_activeVuData + addr, ldv(words));
++                return;
++            }
 +            uint32_t *d = reinterpret_cast<uint32_t *>(I.m_activeVuData + addr);
 +            if (laneMask & 8u) d[0] = words[0];
 +            if (laneMask & 4u) d[1] = words[1];
@@ -4294,17 +4304,30 @@ index 0000000..3362167
 +        if (laneMask & 2u) d[2] = words[2];
 +        if (laneMask & 1u) d[3] = words[3];
 +    }
++    // Con el vector en un registro: los carriles se escriben desde él (str q o st1 por carril), sin pasarlos
++    // a registros enteros
 +    __attribute__((always_inline)) static inline void storeV(VU &I, uint8_t *data, uint32_t addr, v4f v, uint8_t laneMask, uint64_t cyc)
 +    {
-+        uint32_t w[4];
-+        std::memcpy(w, &v, 16);
-+        storeW(I, data, addr, w, laneMask, cyc);
++        if (__builtin_expect(I.m_xgkick.active, 0))
++        {
++            I.m_cycle = cyc;
++            I.catchUpXgkickForStore(addr);
++        }
++        if (laneMask == 15u)
++        {
++            stv(data + addr, v);
++            return;
++        }
++        typedef float f1u __attribute__((aligned(4), may_alias));
++        f1u *d = reinterpret_cast<f1u *>(data + addr);
++        if (laneMask & 8u) d[0] = v[0];
++        if (laneMask & 4u) d[1] = v[1];
++        if (laneMask & 2u) d[2] = v[2];
++        if (laneMask & 1u) d[3] = v[3];
 +    }
 +    __attribute__((always_inline)) static inline v4f lqV(const uint8_t *p, v4f old, uint8_t dest)
 +    {
-+        v4f t;
-+        std::memcpy(&t, p, 16);
-+        return mergev(old, t, dest);
++        return mergev(old, ldv(p), dest);
 +    }
 +    __attribute__((always_inline)) static inline v4f mr32(v4f v) { return __builtin_shufflevector(v, v, 1, 2, 3, 0); }
 +    __attribute__((always_inline)) static inline v4f splatBits(int32_t bits)
@@ -6025,12 +6048,303 @@ index 0000000..b260221
 +        dropped = s.dropped.load();
 +    }
 +}
+diff --git a/ps2xRuntime/src/lib/fk_banco.cpp b/ps2xRuntime/src/lib/fk_banco.cpp
+new file mode 100644
+index 0000000..78a5b32
+--- /dev/null
++++ b/ps2xRuntime/src/lib/fk_banco.cpp
+@@ -0,0 +1,285 @@
++// Banco de pruebas de VU1 en la propia máquina: FK_BANCO_VU=1 (en la Switch, una línea en opciones.txt).
++// Al arrancar, antes del juego, reproduce las grabaciones de VU1 de la carpeta grabaciones/ (vu1NNNN.bin,
++// las que se hacen en carrera con L3 + R3 + ZR) con cada variante del microcódigo traducido, dice cuánto
++// tarda cada una, qué bloques gastan más y si todas dan el mismo resultado. Lo que se mide en el PC o con
++// emuladores (instrucciones, simuladores del procesador) no siempre se nota en el Cortex-A57; esto sí.
++// Las llamadas son las de la grabación, sin el juego alrededor: los paquetes XGKICK no se envían.
++#include "runtime/fk_platform.h"
++#include "runtime/gs/gs_frontend.h"
++#include "runtime/ps2_memory.h"
++#include "runtime/ps2_vu1_aot.h"
++
++#include <algorithm>
++#include <chrono>
++#include <cmath>
++#include <cstddef>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <dirent.h>
++#include <memory>
++#include <string>
++#include <thread>
++#include <vector>
++
++extern bool g_fkVuDropKicks;
++void fkVuBlockProfileEnable(bool on);
++void fkVuBlockTake(uint64_t *ticks, uint64_t *calls);
++
++namespace
++{
++    constexpr uint32_t kData = 0x4000u;
++    constexpr uint32_t kPcs = 0x4000u / 8u;
++
++    struct Llamada
++    {
++        uint32_t h[16];
++        VU1State st;
++        std::vector<uint8_t> data;
++    };
++
++    struct Grabacion
++    {
++        std::string nombre;
++        std::vector<uint8_t> code;
++        std::vector<Llamada> llamadas;
++    };
++
++    bool leer(const std::string &path, Grabacion &g)
++    {
++        FILE *f = std::fopen(path.c_str(), "rb");
++        if (!f)
++            return false;
++        std::vector<uint8_t> raw;
++        std::fseek(f, 0, SEEK_END);
++        raw.resize(static_cast<size_t>(std::ftell(f)));
++        std::fseek(f, 0, SEEK_SET);
++        const bool ok = std::fread(raw.data(), 1, raw.size(), f) == raw.size();
++        std::fclose(f);
++        // Formato de fkVu1RecordVsync (ver tools/vu1_grabacion.py)
++        uint32_t magic = 0, codeSize = 0;
++        if (!ok || raw.size() < 8u)
++            return false;
++        std::memcpy(&magic, raw.data(), 4);
++        std::memcpy(&codeSize, raw.data() + 4, 4);
++        if (magic != 0x31564B46u || codeSize > kData || 8u + codeSize > raw.size())
++            return false;
++        g.code.assign(kData, 0);
++        std::memcpy(g.code.data(), raw.data() + 8, codeSize);
++        size_t pos = 8u + codeSize;
++        while (pos + 64u <= raw.size())
++        {
++            Llamada l;
++            std::memcpy(l.h, raw.data() + pos, 64);
++            const size_t size = 64u + l.h[5] + kData;
++            if (l.h[5] != sizeof(VU1State) || pos + size > raw.size())
++                break;
++            std::memcpy(&l.st, raw.data() + pos + 64u, sizeof(VU1State));
++            l.data.assign(raw.data() + pos + 64u + l.h[5], raw.data() + pos + size);
++            g.llamadas.push_back(std::move(l));
++            pos += size;
++        }
++        return !g.llamadas.empty();
++    }
++
++    inline uint64_t tick()
++    {
++#if defined(__aarch64__)
++        uint64_t v;
++#if defined(__SWITCH__)
++        asm volatile("mrs %0, cntpct_el0" : "=r"(v));
++#else
++        asm volatile("mrs %0, cntvct_el0" : "=r"(v));
++#endif
++        return v;
++#elif defined(__x86_64__) || defined(__i386__)
++        return __builtin_ia32_rdtsc();
++#else
++        return static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
++#endif
++    }
++
++    uint64_t fnv(uint64_t h, const void *p, size_t n)
++    {
++        const uint8_t *b = static_cast<const uint8_t *>(p);
++        for (size_t i = 0; i < n; ++i)
++            h = (h ^ b[i]) * 1099511628211ull;
++        return h;
++    }
++
++    struct Resultado
++    {
++        double ms = 0.0;      // la mejor pasada
++        uint64_t hash = 0;    // de todos los estados finales (sin MAC/STATUS, como vu1_replay)
++        uint64_t ticks = 0;   // ticks del contador del procesador en la pasada
++    };
++
++    // Una pasada por todas las llamadas con un intérprete nuevo (mismo punto de partida en cada pasada)
++    Resultado pasada(const Grabacion &g, PS2Memory &mem, GS &gs, bool conHash = false)
++    {
++        Resultado r;
++        auto vu = std::make_unique<VU1Interpreter>(VU1Interpreter::Unit::VU1);
++        vu->reset();
++        std::vector<uint8_t> data(kData);
++        uint64_t h = 1469598103934665603ull;
++        // Solo se cronometra la ejecución de la VU (ni la copia de los datos de cada llamada ni el resumen)
++        std::chrono::steady_clock::duration total{};
++        for (const Llamada &l : g.llamadas)
++        {
++            vu->state() = l.st;
++            std::memcpy(data.data(), l.data.data(), kData);
++            const auto t0 = std::chrono::steady_clock::now();
++            const uint64_t k0 = tick();
++            if (l.h[0] != 0xFFFFu)
++                vu->execute(mem.getVU1Code(), kData, data.data(), kData, gs, &mem, l.h[0], l.h[1], l.h[2], 1u << 22);
++            else
++                vu->resume(mem.getVU1Code(), kData, data.data(), kData, gs, &mem, l.h[1], l.h[2], 1u << 22);
++            r.ticks += tick() - k0;
++            total += std::chrono::steady_clock::now() - t0;
++            if (conHash)
++            {
++                VU1State f = vu->state();
++                f.mac = 0;
++                f.status = 0;
++                h = fnv(h, &f, offsetof(VU1State, cycles));
++                h = fnv(h, data.data(), kData);
++            }
++        }
++        r.ms = std::chrono::duration<double, std::milli>(total).count();
++        r.hash = h;
++        return r;
++    }
++
++    void banco()
++    {
++        std::string carpeta = fkplat::recordDir();
++        if (!carpeta.empty() && carpeta.back() == '/')
++            carpeta.pop_back();
++        std::vector<std::string> archivos;
++        if (DIR *d = opendir(carpeta.c_str()))
++        {
++            while (dirent *e = readdir(d))
++            {
++                const std::string n = e->d_name;
++                if (n.size() > 7u && n.compare(0, 3, "vu1") == 0 && n.compare(n.size() - 4u, 4, ".bin") == 0)
++                    archivos.push_back(n);
++            }
++            closedir(d);
++        }
++        std::sort(archivos.begin(), archivos.end());
++        if (archivos.empty())
++        {
++            std::fprintf(stderr, "[fk-banco] no hay grabaciones de VU1 en %s (se hacen en carrera con L3 + R3 + ZR)\n", carpeta.c_str());
++            return;
++        }
++        static PS2Memory mem; // solo para la memoria de código de VU1 (el AOT mira que sea esa)
++        static bool memOk = mem.initialize();
++        if (!memOk)
++        {
++            std::fprintf(stderr, "[fk-banco] no se pudo preparar la memoria\n");
++            return;
++        }
++        // Sin GS de verdad: crearlo pondría en marcha el dibujador (hilos, OpenGL) antes que el juego, y los
++        // XGKICK no se envían (g_fkVuDropKicks), así que la VU nunca lo usa
++        alignas(GS) static unsigned char gsFalso[sizeof(GS)];
++        GS &gs = *reinterpret_cast<GS *>(gsFalso);
++        g_fkVuDropKicks = true;
++        const bool rutaAntes = VU1Aot::s_fastPath;
++        for (const std::string &n : archivos)
++        {
++            Grabacion g;
++            if (!leer(carpeta + "/" + n, g))
++            {
++                std::fprintf(stderr, "[fk-banco] %s: no es una grabación de VU1\n", n.c_str());
++                continue;
++            }
++            std::memcpy(mem.getVU1Code(), g.code.data(), kData);
++            std::fprintf(stderr, "[fk-banco] %s: %zu llamadas de VU1\n", n.c_str(), g.llamadas.size());
++            struct Variante
++            {
++                const char *nombre;
++                bool ruta;
++            } variantes[] = {{"ruta rápida", true}, {"ruta normal", false}};
++            Resultado res[2];
++            static uint64_t ticks[2][kPcs], calls[2][kPcs];
++            uint64_t pasadaTicks[2] = {0, 0};
++            for (int v = 0; v < 2; ++v)
++            {
++                VU1Aot::s_fastPath = variantes[v].ruta;
++                const uint64_t hash = pasada(g, mem, gs, true).hash; // también calienta las cachés
++                Resultado mejor;
++                for (int rep = 0; rep < 5; ++rep)
++                {
++                    const Resultado r = pasada(g, mem, gs);
++                    if (rep == 0 || r.ms < mejor.ms)
++                        mejor = r;
++                }
++                mejor.hash = hash;
++                res[v] = mejor;
++                // Una pasada más con el cronómetro por bloque (cuesta algo: solo para comparar bloques)
++                uint64_t tmpT[kPcs], tmpC[kPcs];
++                fkVuBlockTake(tmpT, tmpC);
++                fkVuBlockProfileEnable(true);
++                const Resultado prof = pasada(g, mem, gs);
++                fkVuBlockProfileEnable(false);
++                fkVuBlockTake(ticks[v], calls[v]);
++                uint64_t enBloques = 0;
++                for (uint32_t i = 0; i < kPcs; ++i)
++                    enBloques += ticks[v][i];
++                pasadaTicks[v] = prof.ticks;
++                std::fprintf(stderr, "[fk-banco]   %s: %.2f ms por pasada (la mejor de 5), estado %016llx; con cronómetro, %.0f %% del tiempo en bloques traducidos\n",
++                             variantes[v].nombre, mejor.ms, (unsigned long long)mejor.hash,
++                             prof.ticks ? 100.0 * static_cast<double>(enBloques) / static_cast<double>(prof.ticks) : 0.0);
++            }
++            std::fprintf(stderr, "[fk-banco]   resultado %s; la ruta rápida tarda un %.1f %% %s\n",
++                         res[0].hash == res[1].hash ? "IGUAL en las dos" : "DISTINTO (avisar)",
++                         std::abs(1.0 - res[0].ms / (res[1].ms > 0.0 ? res[1].ms : 1.0)) * 100.0,
++                         res[0].ms <= res[1].ms ? "menos" : "más");
++            // Bloques que más tiempo gastan (ruta normal), con lo que tarda cada llamada en las dos
++            double freq = 19200000.0;
++#if defined(__aarch64__)
++            {
++                uint64_t f;
++                asm volatile("mrs %0, cntfrq_el0" : "=r"(f));
++                freq = static_cast<double>(f);
++            }
++#else
++            freq = res[1].ms > 0.0 && pasadaTicks[1] ? static_cast<double>(pasadaTicks[1]) / (res[1].ms * 1e-3) : freq;
++#endif
++            std::vector<uint32_t> orden;
++            for (uint32_t i = 0; i < kPcs; ++i)
++                if (ticks[1][i] || ticks[0][i])
++                    orden.push_back(i);
++            std::sort(orden.begin(), orden.end(), [](uint32_t a, uint32_t b) { return ticks[1][a] > ticks[1][b]; });
++            uint64_t total[2] = {0, 0};
++            for (uint32_t i : orden)
++            {
++                total[0] += ticks[0][i];
++                total[1] += ticks[1][i];
++            }
++            const double nsTick = 1e9 / freq;
++            std::fprintf(stderr, "[fk-banco]   bloques: %.2f ms con ruta rápida, %.2f ms con la normal (con cronómetro)\n",
++                         total[0] * nsTick / 1e6, total[1] * nsTick / 1e6);
++            for (size_t k = 0; k < std::min<size_t>(orden.size(), 15u); ++k)
++            {
++                const uint32_t i = orden[k];
++                std::fprintf(stderr, "[fk-banco]     pc=%04x %6llu llamadas: %6.0f ns/llamada rápida, %6.0f normal\n", i * 8u,
++                             (unsigned long long)calls[1][i], calls[0][i] ? ticks[0][i] * nsTick / static_cast<double>(calls[0][i]) : 0.0,
++                             calls[1][i] ? ticks[1][i] * nsTick / static_cast<double>(calls[1][i]) : 0.0);
++            }
++        }
++        VU1Aot::s_fastPath = rutaAntes;
++        g_fkVuDropKicks = false;
++        std::fprintf(stderr, "[fk-banco] terminado (quita FK_BANCO_VU de opciones.txt para no repetirlo)\n");
++    }
++}
++
++// En un hilo con el mismo núcleo y prioridad que el de VU1 en el juego
++void fkVuBench()
++{
++    std::thread t([] {
++        fkplat::pinCurrentThread(fkplat::kCoreVu);
++        banco();
++    });
++    t.join();
++}
 diff --git a/ps2xRuntime/src/lib/fk_platform.cpp b/ps2xRuntime/src/lib/fk_platform.cpp
 new file mode 100644
-index 0000000..0fc85df
+index 0000000..3ff938f
 --- /dev/null
 +++ b/ps2xRuntime/src/lib/fk_platform.cpp
-@@ -0,0 +1,1108 @@
+@@ -0,0 +1,1114 @@
 +// Capa de plataforma: PC (casi nada) y Nintendo Switch (homebrew con libnx).
 +//
 +// En la Switch el runtime usa raylib sobre SDL2 con el OpenGL de Mesa. Lo que raylib no trae ahí:
@@ -6077,6 +6391,8 @@ index 0000000..0fc85df
 +#include <atomic>
 +#include "raylib.h"
 +#endif
++
++void fkVuBench(); // fk_banco.cpp
 +
 +namespace fkplat
 +{
@@ -6274,8 +6590,9 @@ index 0000000..0fc85df
 +    void pinThread(Hilo h)
 +    {
 +        static const std::array<int, kHilos> cores = [] {
-+            // Con el núcleo 3 disponible, los paquetes GIF van allí y el GS se queda solo en el 2
-+            std::array<int, kHilos> c{kCoreMain, kCoreVu, kCoreGs, (allowedCoreMask() & 8u) ? 3 : kCoreGs};
++            // Paquetes GIF: en el núcleo 3 si el sistema lo deja; si no, en el del EE (en carrera tiene la mitad
++            // libre, mientras que el del GS va casi lleno con los dos)
++            std::array<int, kHilos> c{kCoreMain, kCoreVu, kCoreGs, (allowedCoreMask() & 8u) ? 3 : kCoreMain};
 +            if (const char *e = std::getenv("FK_NUCLEOS"))
 +            {
 +                const char *p = e;
@@ -6741,6 +7058,9 @@ index 0000000..0fc85df
 +        setenv("FK_PERFIL", "1", 0);
 +        loadOptions();
 +        initClocks();
++        // FK_BANCO_VU=1: banco de pruebas de VU1 con las grabaciones de la carpeta (ver fk_banco.cpp)
++        if (const char *b = std::getenv("FK_BANCO_VU"); b && b[0] == '1')
++            ::fkVuBench();
 +        startProfiler();
 +        std::snprintf(g_elfPath, sizeof(g_elfPath), "%s/SLES_507.53", kGameDir);
 +        return g_elfPath;
@@ -18167,7 +18487,7 @@ index 5f55d38..04b99f6 100644
                      else
                      {
 diff --git a/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp b/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp
-index a38f817..cb9d577 100644
+index a38f817..a9c7f71 100644
 --- a/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp
 +++ b/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp
 @@ -1,4 +1,5 @@
@@ -18191,7 +18511,7 @@ index a38f817..cb9d577 100644
  
  namespace
  {
-@@ -20,6 +28,76 @@ namespace
+@@ -20,6 +28,73 @@ namespace
      {
          return static_cast<uint8_t>(1u << (3u - component));
      }
@@ -18226,11 +18546,8 @@ index a38f817..cb9d577 100644
 +
 +    // FK_PERFIL_VU=1: tiempo y llamadas de cada bloque traducido (por unidad y pc), con el contador del
 +    // procesador; el informe de FK_PROF saca los que más tiempo gastan (fkVuBlockReport).
-+    bool vuBlockProfile()
-+    {
-+        static const bool on = [] { const char *e = std::getenv("FK_PERFIL_VU"); return e && e[0] == '1'; }();
-+        return on;
-+    }
++    bool g_blockProf = [] { const char *e = std::getenv("FK_PERFIL_VU"); return e && e[0] == '1'; }();
++    bool vuBlockProfile() { return g_blockProf; }
 +    inline uint64_t vuTick()
 +    {
 +#if defined(__aarch64__)
@@ -18268,7 +18585,7 @@ index a38f817..cb9d577 100644
  }
  
  void VU1Interpreter::addVfRead(InstructionUsage &usage, uint8_t reg, uint8_t lanes)
-@@ -66,22 +144,36 @@ VU1Interpreter::VU1Interpreter(Unit unit)
+@@ -66,22 +141,36 @@ VU1Interpreter::VU1Interpreter(Unit unit)
  
  void VU1Interpreter::resetScheduler()
  {
@@ -18317,7 +18634,7 @@ index a38f817..cb9d577 100644
      m_workingClip = m_state.clip;
      m_viBranchBackupValue = 0;
      m_viBranchBackupReg = 0;
-@@ -97,7 +189,11 @@ void VU1Interpreter::reset()
+@@ -97,7 +186,11 @@ void VU1Interpreter::reset()
      m_state.vf[0][3] = 1.0f;
      m_state.q = 1.0f;
      m_state.r = 0x3F800000u;
@@ -18330,7 +18647,7 @@ index a38f817..cb9d577 100644
      resetScheduler();
  }
  
-@@ -106,23 +202,6 @@ float VU1Interpreter::broadcast(const float *vf, uint8_t bc)
+@@ -106,23 +199,6 @@ float VU1Interpreter::broadcast(const float *vf, uint8_t bc)
      return normalizeOperand(vf[bc & 3u]);
  }
  
@@ -18354,7 +18671,7 @@ index a38f817..cb9d577 100644
  float VU1Interpreter::normalizeResult(float value, uint32_t &laneFlags) const
  {
      uint32_t bits = 0;
-@@ -203,6 +282,19 @@ void VU1Interpreter::normalizeFmacResult(float *result, uint8_t dest,
+@@ -203,6 +279,19 @@ void VU1Interpreter::normalizeFmacResult(float *result, uint8_t dest,
          if ((dest & laneForComponent(component)) == 0u)
              continue;
  
@@ -18374,7 +18691,7 @@ index a38f817..cb9d577 100644
          long double exactResult = 0.0L;
          if (calculateFmacExactResult(component, exactResult))
          {
-@@ -478,6 +570,21 @@ uint32_t VU1Interpreter::calculateFmacProductSticky(uint8_t dest) const
+@@ -478,6 +567,21 @@ uint32_t VU1Interpreter::calculateFmacProductSticky(uint8_t dest) const
          }
  
          float product = left * right;
@@ -18396,7 +18713,7 @@ index a38f817..cb9d577 100644
          const long double exactProduct = static_cast<long double>(left) * static_cast<long double>(right);
          const uint8_t productFlags = normalizeFmacExactResult(product, exactProduct);
          // Product-sum instructions report Z/S/U/O from the add/subtract result
-@@ -514,25 +621,33 @@ void VU1Interpreter::updateFmacFlags(const uint8_t laneFlags[4], uint8_t dest,
+@@ -514,25 +618,33 @@ void VU1Interpreter::updateFmacFlags(const uint8_t laneFlags[4], uint8_t dest,
          status |= flags;
      }
  
@@ -18444,7 +18761,7 @@ index a38f817..cb9d577 100644
      entry->mac = mac;
      entry->status = status;
      entry->extraSticky = extraSticky;
-@@ -558,77 +673,62 @@ void VU1Interpreter::applyFmacDestAcc(float *result, uint8_t dest)
+@@ -558,77 +670,62 @@ void VU1Interpreter::applyFmacDestAcc(float *result, uint8_t dest)
  
  void VU1Interpreter::queueFsset(uint16_t immediate)
  {
@@ -18548,7 +18865,7 @@ index a38f817..cb9d577 100644
      m_fdiv.value = value;
      m_fdiv.statusDi = statusDi & 0x30u;
  }
-@@ -637,12 +737,14 @@ void VU1Interpreter::queueP(float value, uint32_t latency)
+@@ -637,12 +734,14 @@ void VU1Interpreter::queueP(float value, uint32_t latency)
  {
      uint32_t ignoredFlags = 0u;
      value = normalizeResult(value, ignoredFlags);
@@ -18563,7 +18880,7 @@ index a38f817..cb9d577 100644
              entry.value = value;
              // EFU throughput is one cycle shorter than result visibility.
              m_efuResourceReady = m_cycle + (latency > 0u ? latency - 1u : 0u);
-@@ -654,200 +756,114 @@ void VU1Interpreter::queueP(float value, uint32_t latency)
+@@ -654,200 +753,114 @@ void VU1Interpreter::queueP(float value, uint32_t latency)
  
  void VU1Interpreter::queueStore(uint32_t address, const uint32_t words[4], uint8_t laneMask)
  {
@@ -18685,11 +19002,7 @@ index a38f817..cb9d577 100644
 +                status = (status & 0xFF0u) | current | ((current | entry.extraSticky) << 6);
              }
 -            return;
-+            if (entry.writesSticky)
-+                status = (status & 0x03Fu) | (entry.status & 0xFC0u);
-+            if (entry.writesClip)
-+                m_state.clip = entry.clip;
-         }
+-        }
 -    }
 -    reportReservedInstruction(true, 0xFFFFFFF5u);
 -}
@@ -18728,12 +19041,14 @@ index a38f817..cb9d577 100644
 -    for (ScalarPipelineEntry &entry : m_efu)
 -    {
 -        if (entry.valid && entry.readyCycle <= m_cycle)
-+        m_state.status = status;
-+        if (other > m_cycle)
-         {
+-        {
 -            m_state.p = entry.value;
 -            entry = {};
--        }
++            if (entry.writesSticky)
++                status = (status & 0x03Fu) | (entry.status & 0xFC0u);
++            if (entry.writesClip)
++                m_state.clip = entry.clip;
+         }
 -    }
 -
 -    for (PendingStore &store : m_storePipeline)
@@ -18741,7 +19056,9 @@ index a38f817..cb9d577 100644
 -        if (!store.valid || store.readyCycle > m_cycle)
 -            continue;
 -        if (m_activeVuData && store.address + 16u <= m_activeVuDataSize)
--        {
++        m_state.status = status;
++        if (other > m_cycle)
+         {
 -            uint32_t oldWords[4]{};
 -            std::memcpy(oldWords, m_activeVuData + store.address, sizeof(oldWords));
 -            for (uint32_t component = 0; component < 4u; ++component)
@@ -18838,7 +19155,7 @@ index a38f817..cb9d577 100644
          m_xgkick.cycleCredit -= 2u;
          if (m_xgkick.copiedBytes > XgkickPipeline::kBufferSize - 16u)
          {
-@@ -857,11 +873,15 @@ void VU1Interpreter::progressXgkick()
+@@ -857,11 +870,15 @@ void VU1Interpreter::progressXgkick()
          }
  
          const uint32_t qwordOffset = m_xgkick.copiedBytes;
@@ -18859,11 +19176,12 @@ index a38f817..cb9d577 100644
          m_xgkick.copiedBytes += 16u;
  
          if (m_xgkick.currentTagEnd == 0u)
-@@ -914,12 +934,74 @@ void VU1Interpreter::progressXgkick()
+@@ -914,12 +931,75 @@ void VU1Interpreter::progressXgkick()
      }
  }
  
 +extern uint64_t g_fkTick;
++extern bool g_fkVuDropKicks;
  void VU1Interpreter::finishXgkick()
  {
      if (!m_xgkick.active)
@@ -18929,13 +19247,13 @@ index a38f817..cb9d577 100644
 +    }
 +
 +    static const bool dropKicks = std::getenv("FK_XGKICK_DROP") != nullptr; // solo para medir el VU aislado
-+    if (dropKicks || t_vuCheckMode == 1)
++    if (dropKicks || g_fkVuDropKicks || t_vuCheckMode == 1)
 +        ;
 +    else if (m_activeMemory)
          m_activeMemory->submitGifPacket(GifPathId::Path1, m_xgkick.packet.data(), m_xgkick.totalBytes);
      else if (m_activeGs)
          m_activeGs->processGIFPacket(m_xgkick.packet.data(), m_xgkick.totalBytes);
-@@ -938,58 +1020,104 @@ void VU1Interpreter::startXgkick(uint32_t qwordAddress)
+@@ -938,58 +1018,104 @@ void VU1Interpreter::startXgkick(uint32_t qwordAddress)
          if (trace && (++kicks % 200u) == 1u)
              std::fprintf(stderr, "[fk-vu1] xgkick #%llu addr=%x\n", (unsigned long long)kicks, qwordAddress);
      }
@@ -19064,7 +19382,7 @@ index a38f817..cb9d577 100644
  }
  
  uint64_t VU1Interpreter::calculatePairReadyCycle(const DecodedInstructionPair &decoded) const
-@@ -1054,6 +1182,8 @@ void VU1Interpreter::markPairWrites(const DecodedInstructionPair &decoded)
+@@ -1054,6 +1180,8 @@ void VU1Interpreter::markPairWrites(const DecodedInstructionPair &decoded)
              if ((lowerWrite.lanes & laneForComponent(component)) != 0u)
                  m_vfReady[lowerWrite.reg][component] = m_cycle + latency;
          }
@@ -19073,7 +19391,7 @@ index a38f817..cb9d577 100644
      }
  
      const VfAccess upperWrite = decoded.upperUsage.vfWrite;
-@@ -1067,18 +1197,25 @@ void VU1Interpreter::markPairWrites(const DecodedInstructionPair &decoded)
+@@ -1067,18 +1195,25 @@ void VU1Interpreter::markPairWrites(const DecodedInstructionPair &decoded)
              if ((upperWrite.lanes & laneForComponent(component)) != 0u)
                  m_vfReady[upperWrite.reg][component] = m_cycle + latency;
          }
@@ -19099,7 +19417,7 @@ index a38f817..cb9d577 100644
  }
  
  VU1Interpreter::InstructionUsage VU1Interpreter::decodeUpperUsage(uint32_t upper) const
-@@ -1442,12 +1579,12 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
+@@ -1442,12 +1577,12 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
      case 0x74:
      case 0x75:
      case 0x76:
@@ -19113,7 +19431,7 @@ index a38f817..cb9d577 100644
          if (m_unit == Unit::VU0)
          {
              usage.reserved = true;
-@@ -1461,7 +1598,7 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
+@@ -1461,7 +1596,7 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
              break;
          case 0x71:
          case 0x72:
@@ -19122,7 +19440,7 @@ index a38f817..cb9d577 100644
              usage.latency = 18u;
              break;
          case 0x73:
-@@ -1469,7 +1606,7 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
+@@ -1469,7 +1604,7 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
              break;
          case 0x74:
          case 0x75:
@@ -19131,7 +19449,7 @@ index a38f817..cb9d577 100644
              usage.latency = 54u;
              break;
          case 0x76:
-@@ -1477,10 +1614,10 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
+@@ -1477,10 +1612,10 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
          case 0x7A:
              usage.latency = 12u;
              break;
@@ -19144,7 +19462,7 @@ index a38f817..cb9d577 100644
              usage.latency = 44u;
              break;
          default:
-@@ -1626,10 +1763,95 @@ void VU1Interpreter::resume(uint8_t *vuCode, uint32_t codeSize,
+@@ -1626,10 +1761,107 @@ void VU1Interpreter::resume(uint8_t *vuCode, uint32_t codeSize,
      run(vuCode, codeSize, vuData, dataSize, gs, memory, maxCycles);
  }
  
@@ -19179,6 +19497,18 @@ index a38f817..cb9d577 100644
 +}
 +
 +extern uint64_t g_fkProfAotBlocks, g_fkProfInterpPairs;
++
++// Banco de pruebas en la máquina (fk_banco.cpp): XGKICK sin enviar y cronómetro por bloque a voluntad
++bool g_fkVuDropKicks = false;
++void fkVuBlockProfileEnable(bool on) { g_blockProf = on; }
++// Copia (y pone a cero) el tiempo en ticks del contador y las llamadas de cada bloque de VU1 (2048 pc)
++void fkVuBlockTake(uint64_t *ticks, uint64_t *calls)
++{
++    std::memcpy(ticks, g_blockTicks[1], sizeof(g_blockTicks[1]));
++    std::memcpy(calls, g_blockCalls[1], sizeof(g_blockCalls[1]));
++    std::memset(g_blockTicks[1], 0, sizeof(g_blockTicks[1]));
++    std::memset(g_blockCalls[1], 0, sizeof(g_blockCalls[1]));
++}
 +
  void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
                           uint8_t *vuData, uint32_t dataSize,
@@ -19240,7 +19570,7 @@ index a38f817..cb9d577 100644
      m_activeVuData = vuData;
      m_activeVuDataSize = dataSize;
      m_activeGs = &gs;
-@@ -1639,12 +1861,64 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
+@@ -1639,12 +1871,64 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
      const bool useVuRounding = std::fesetround(FE_TOWARDZERO) == 0;
      const uint64_t budgetEnd = m_cycle + maxCycles;
      bool programEnded = false;
@@ -19306,7 +19636,7 @@ index a38f817..cb9d577 100644
          const DecodedInstructionPair decoded = getDecodedInstructionPairForPc(vuCode, codeSize, memory, m_state.pc);
          if (decoded.upperUsage.reserved || decoded.lowerUsage.reserved)
          {
-@@ -1652,6 +1926,9 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
+@@ -1652,6 +1936,9 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
              break;
          }
  
@@ -19316,7 +19646,7 @@ index a38f817..cb9d577 100644
          uint64_t readyCycle = calculatePairReadyCycle(decoded);
          while (readyCycle > m_cycle)
          {
-@@ -1661,6 +1938,8 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
+@@ -1661,6 +1948,8 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
                  break;
              }
              advanceTo(readyCycle);
@@ -19325,7 +19655,7 @@ index a38f817..cb9d577 100644
              readyCycle = calculatePairReadyCycle(decoded);
          }
          if (m_cycle >= budgetEnd)
-@@ -1730,44 +2009,31 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
+@@ -1730,44 +2019,31 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
  
          m_viBranchBackupValid = false;
  
@@ -19382,7 +19712,7 @@ index a38f817..cb9d577 100644
  
          markPairWrites(decoded);
          if (writtenVi != 0u && decoded.lowerUsage.delaysNextBranchRead)
-@@ -1841,4 +2107,183 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
+@@ -1841,4 +2117,188 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
      m_state.cycles = m_cycle;
      if (useVuRounding && previousRoundingMode != -1)
          std::fesetround(previousRoundingMode);
@@ -19442,8 +19772,13 @@ index a38f817..cb9d577 100644
 +                rapido = true;
 +    m_aotRapido = rapido;
 +    // FK_VU_AOT_RUTA=0: sin las rutas rápidas de los bloques (ver VU1Aot::fastOn)
-+    static const bool fastPath = [] { const char *e = std::getenv("FK_VU_AOT_RUTA"); return !(e && e[0] == '0'); }();
-+    VU1Aot::s_fastPath = fastPath;
++    // (una sola vez: el banco de pruebas de fk_banco.cpp la cambia a mano)
++    static const bool fastPathInit = [] {
++        const char *e = std::getenv("FK_VU_AOT_RUTA");
++        VU1Aot::s_fastPath = !(e && e[0] == '0');
++        return true;
++    }();
++    (void)fastPathInit;
 +    for (uint32_t m = 0; m < VU1Aot::moduleCount(); ++m)
 +    {
 +        const VU1Aot::Module *mod = VU1Aot::module(m);
@@ -19899,10 +20234,10 @@ HcmV?d00001
 
 diff --git a/ps2xRuntime/tools/vu1aot_gen.cpp b/ps2xRuntime/tools/vu1aot_gen.cpp
 new file mode 100644
-index 0000000..840ed7c
+index 0000000..0924374
 --- /dev/null
 +++ b/ps2xRuntime/tools/vu1aot_gen.cpp
-@@ -0,0 +1,2027 @@
+@@ -0,0 +1,2033 @@
 +// vu1aot_gen: traduce imágenes de memoria de código de VU1 a bloques C++ (ver runtime/ps2_vu1_aot.h).
 +//
 +// Uso: vu1aot_gen salida.cpp [-e pc,pc,...] nombre=imagen.bin [nombre=imagen.bin ...]
@@ -20105,6 +20440,12 @@ index 0000000..840ed7c
 +              << I8 << "addr &= (C.dataSize - 1u);\n";
 +        };
 +        auto loadVf = [&](uint32_t reg) {
++            // Los cuatro carriles: una carga y una escritura de 16 bytes (ver ldv/stv)
++            if (dest == 15u)
++            {
++                o << I8 << "if (addr + 16u <= C.dataSize) A::stv(S.vf[" << reg << "], A::ldv(C.data + addr));\n";
++                return;
++            }
 +            o << I8 << "if (addr + 16u <= C.dataSize) { float t[4]; std::memcpy(t, C.data + addr, 16);\n"
 +              << laneCopy(("S.vf[" + std::to_string(reg) + "]").c_str(), "t", dest, "            ") << I8 << "}\n";
 +        };

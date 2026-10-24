@@ -261,6 +261,7 @@ Variables de entorno del runtime parcheado:
 | `FK_VU_AOT=0` | Desactiva el microcódigo traducido (todo por el intérprete) |
 | `FK_VU_AOT_RUTA=0` | Desactiva la ruta rápida de los bloques traducidos (registros de la VU en variables locales y ciclos calculados al traducir; ver `emitFastPath` en `tools/vu1aot_gen.cpp`). Mismo resultado con y sin ella |
 | `FK_VU_AOT_SIN_RUTA=1` (al compilar) | El traductor no genera la ruta rápida (para comparar) |
+| `FK_BANCO_VU=1` | Al arrancar, banco de pruebas de VU1 en la propia máquina: reproduce las grabaciones `grabaciones/vu1*.bin` (L3 + R3 + ZR en carrera) con y sin la ruta rápida y escribe en el registro (`[fk-banco]`) el tiempo, si el resultado es idéntico y lo que tarda cada bloque. Luego sigue el juego normal |
 | `FK_VU_AOT_NONORM=1` (al compilar) | El traductor de VU1 normaliza siempre las entradas de las FMAC (por defecto se lo salta cuando sabe que el carril lo escribió otra FMAC del mismo bloque); solo para comparar |
 | `FK_VU_AOT_FLAGS=1` (al compilar) | Calcula las banderas MAC/STATUS en todas las FMAC traducidas. Por defecto solo en las que algún `FMAND/FMEQ/FMOR` puede llegar a leer (el resto va por la vía vectorial, 4 carriles a la vez) |
 | `FK_IOP_BATCH=n` | Ciclos del EE que se acumulan antes de hacer avanzar al IOP (por defecto 1024, ~3,5 µs; `8` = como antes, en cada llamada entre funciones) |

@@ -5599,10 +5599,10 @@ index 0000000..b260221
 +}
 diff --git a/ps2xRuntime/src/lib/fk_platform.cpp b/ps2xRuntime/src/lib/fk_platform.cpp
 new file mode 100644
-index 0000000..9770106
+index 0000000..9d941c1
 --- /dev/null
 +++ b/ps2xRuntime/src/lib/fk_platform.cpp
-@@ -0,0 +1,1074 @@
+@@ -0,0 +1,1073 @@
 +// Capa de plataforma: PC (casi nada) y Nintendo Switch (homebrew con libnx).
 +//
 +// En la Switch el runtime usa raylib sobre SDL2 con el OpenGL de Mesa. Lo que raylib no trae ahí:
@@ -6278,10 +6278,9 @@ index 0000000..9770106
 +        // Paquetes GIF en su propio hilo (núcleo del GS): el hilo de VU1 es el que más trabaja
 +        setenv("FK_GS_FRONTEND_THREAD", "1", 0);
 +        setenv("FK_ASPECT", "16:9", 0); // pantalla completa de la Switch (FK_ASPECT=4:3 para la original)
-+        // Microcódigo de VU en modo rápido (ver VU1AotMath; FK_VU_RAPIDO=0 vuelve al exacto) y perfil de sus
-+        // bloques en el registro, mientras se optimiza la VU1
++        // Microcódigo de VU en modo rápido (ver VU1AotMath; FK_VU_RAPIDO=0 vuelve al exacto). FK_PERFIL_VU ya no va
++        // por defecto: lee el contador dos veces por bloque (cientos de miles por vsync) y perfil.bin lo sustituye
 +        setenv("FK_VU_RAPIDO", "1", 0);
-+        setenv("FK_PERFIL_VU", "1", 0);
 +        // Perfil por muestreo de los hilos (perfil.bin), mientras se busca qué frena las películas y la carrera
 +        setenv("FK_PERFIL", "1", 0);
 +        loadOptions();

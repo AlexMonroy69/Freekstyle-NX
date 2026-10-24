@@ -66,6 +66,7 @@ Archivos propios del port dentro del runtime (todos en `work/PS2Recomp/ps2xRunti
   - `[fk-cuelgue] vsync N sin avanzar … opengl: <paso>`: el juego se paró; dice en qué paso estaba el dibujador.
 - `switch/freekstyle/fallo.txt`: si el programa se cae. Trae `pc`/`lr` como `nro+0x…` y la cadena de marcos. Para traducirlas: `aarch64-none-elf-addr2line -f -C -e work/PS2Recomp/build-switch/ps2xRuntime/ps2EntryRunner.elf 0x…` (las direcciones `nro+X` son direcciones del ELF).
 - `switch/freekstyle/capturas/capturaNNNN.bmp`: capturas del cuadro tal cual lo genera el juego (L3 + R3 a la vez).
+- `switch/freekstyle/perfil.bin` (perfil por muestreo, `FK_PERFIL=1`, por defecto en la Switch): `python3 tools/perfil_switch.py perfil.bin work/PS2Recomp/build-switch/ps2xRuntime/ps2EntryRunner.elf [ventanas]`. Hay que guardar el `.elf` de cada `.nro` que se manda a probar: con otro las direcciones no valen. En el registro, `[fk-perfil] ventana N: ee=… vu=… gs=… gif=…` (muestras de cada hilo) dice qué ventana es cada parte de la partida.
 - `switch/freekstyle/opciones.txt` (opcional): una variable por línea, por ejemplo `FK_VSYNC=1`.
 
 ## Historia de la Switch (qué falló y cómo se arregló)
@@ -104,6 +105,13 @@ Medidas anteriores (23-10, antes de arreglar las texturas; CPU a 1785 MHz): `tot
   - perfilar en la consola qué bloques consumen más (contadores por bloque en `[fk-prof]`).
 - **GS: 22–30 ms por vsync** (40–75 mil primitivas por cuadro; unos 10 ms solo en sacar el cuadro de la GPU, convertirlo y volver a subirlo). Siguiente paso: **presentar directamente desde el búfer de la GPU** sin pasar por la CPU (hay que replicar en GPU la selección del búfer de `PresentFromLocalMemory`; hacerlo solo para el caso de un circuito y caer al camino actual en el resto).
 - **EE:** no medido por separado en Switch (falta el tiempo de CPU por hilo).
+
+**24-10: el código del juego traducido (EE).** Medido en la consola con `[fk-hilos]`: en las películas el EE gasta 40–81 ms por vsync (el IPU solo 4–18 y el IOP unos 2: el resto es código del juego) y en carrera 35–50. Mirando el ARM que sale de las macros de `ps2_runtime_macros.h`:
+- cada escritura de un registro del EE leía los 128 bits, cambiaba la mitad baja con instrucciones vectoriales y volvía a escribir los 128: ahora `SET_GPR_*` y `GPR_*` leen y escriben la mitad baja como un entero de 64 bits (un `ldr`/`str`). Mismo resultado por construcción (la mitad alta no se toca, como antes con `_mm_move_sd`); la única diferencia es que una carga a `$zero` ahora sí hace la lectura (antes ni se evaluaba), como la consola;
+- cada acceso a memoria hacía todas las comparaciones de `Ps2IsSpecialAddress` (unas 9 instrucciones) y el scratchpad iba por `PS2Runtime::Load*`/`Store*` (una llamada, excepciones y, en `Store32`, el cerrojo de los fines de DMA). Ahora una tabla de 4096 entradas (`g_ps2AddrClass`, una por MB, en `ps2_memory.cpp`) dice si el MB es RAM normal (3 instrucciones: `lsr`, `ldrb`, `cbnz`), especial, mezcla o scratchpad; lo que no es RAM va a funciones fuera de línea (`Ps2ReadOther`/`Ps2WriteOther`), y el scratchpad alineado se lee y escribe directo. Las escrituras de 32 bits al scratchpad siguen pasando por `Store32` mientras haya fines de DMA sin entregar (`g_ps2DmacCausePending`), porque es ahí donde se entregan. **Comprobado con las 2^32 direcciones y los 5 tamaños** (`tools/ee_clases_test.cpp`): cada acceso va al mismo sitio que antes. Los accesos que cruzan el final de los 32 MB y el punto de observación (`FK_WWATCH`, ahora solo en PC) también van fuera de línea.
+- Resultado en tamaño de código ARM de funciones de muestra: entre 37 % y 63 % menos (p. ej. 13,6 → 5,0 KB y 186 → 101 KB). Falta medirlo en la consola: `[fk-hilos] ee=` en películas y carrera.
+- Probado y descartado: `__restrict` en `rdram`/`ctx` de las funciones traducidas no cambia nada con GCC.
+- Lo que más ganaron otros ports con recompilación estática (Metal Gear Rising y Mass Effect para Switch, con ReXGlue) fue tener los registros del juego en variables locales de C++ en vez de en `ctx` (−10 % del hilo principal) y no guardar `ctx->pc`/`lr` antes de cada instrucción. Aquí sería un cambio del generador de PS2Recomp; antes, ver en `perfil.bin` cuánto pesa.
 
 ### 2. Sonido
 

@@ -23,6 +23,7 @@
 #undef private
 #include "runtime/gs/gs_frontend.h"
 
+#include <cfenv>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -301,11 +302,54 @@ int main(int argc, char **argv)
         if (std::getenv("DETALLE"))
             std::printf("[u%u pc0=%x pres=%u] ", img.unit, s.pc, budget);
 
+        // BLOQUE=pc (UNIDAD=0/1, por defecto 1): solo ese bloque traducido, llamado directamente una vez por
+        // caso, para contar lo que cuesta (con qemu y el plugin de instrucciones) y comparar su resultado.
+        static const long onlyBlock = std::getenv("BLOQUE") ? std::strtol(std::getenv("BLOQUE"), nullptr, 0) : -1;
+        static const uint8_t blockUnit = std::getenv("UNIDAD") ? static_cast<uint8_t>(std::atoi(std::getenv("UNIDAD"))) : 1u;
+        if (onlyBlock >= 0)
+        {
+            static VU1AotBlockFn fn = [&] {
+                const char *e = std::getenv("FK_VU_RAPIDO");
+                const uint8_t rapido = e && e[0] == '1' ? 1u : 0u;
+                for (uint32_t m = 0; m < VU1Aot::moduleCount(); ++m)
+                {
+                    const VU1Aot::Module *mod = VU1Aot::module(m);
+                    if (mod->unit != blockUnit || mod->rapido != rapido)
+                        continue;
+                    for (uint32_t b = 0; b < mod->count; ++b)
+                        if (mod->blocks[b].pc == static_cast<uint32_t>(onlyBlock))
+                            return mod->blocks[b].fn;
+                }
+                std::fprintf(stderr, "no hay bloque %lx\n", onlyBlock);
+                std::exit(1);
+                return VU1AotBlockFn{};
+            }();
+            if (img.unit != blockUnit)
+                continue;
+            s.pc = static_cast<uint32_t>(onlyBlock);
+            vu->m_activeVuData = data.data();
+            vu->m_activeVuDataSize = size;
+            vu->m_activeGs = &gs;
+            vu->m_activeMemory = &mem;
+            VU1AotCtx ctx{*vu, data.data(), size, gs, &mem, vu->m_cycle + 100000u};
+            const int rounding = std::fegetround();
+            std::fesetround(FE_TOWARDZERO);
+            const auto t0 = std::chrono::steady_clock::now();
+            banco_vu_inicio();
+            const uint32_t next = fn(ctx);
+            banco_vu_fin();
+            ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            std::fesetround(rounding);
+            s.pc = next;
+        }
+        else
+        {
         const auto t0 = std::chrono::steady_clock::now();
         banco_vu_inicio();
         vu->resume(code, size, data.data(), size, gs, &mem, top, itop, budget);
         banco_vu_fin();
         ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        }
         cycles += vu->m_cycle - base;
         if (hashes)
         {

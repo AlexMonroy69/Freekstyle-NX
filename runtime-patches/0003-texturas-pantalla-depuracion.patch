@@ -1974,10 +1974,427 @@ index 8b3faa8..89e040c 100644
      PSPadBackend m_padBackend;
      PS2RomDevice m_romDevice;
 diff --git a/ps2xRuntime/include/ps2_runtime_macros.h b/ps2xRuntime/include/ps2_runtime_macros.h
-index d331ef0..6aaddb9 100644
+index d331ef0..13b3164 100644
 --- a/ps2xRuntime/include/ps2_runtime_macros.h
 +++ b/ps2xRuntime/include/ps2_runtime_macros.h
-@@ -864,7 +864,18 @@ inline __m128i ps2_u64_to_epi64_pair(uint64_t value)
+@@ -397,269 +397,192 @@ static inline bool Ps2FastRangeIsContiguous(uint32_t offset, uint32_t bytes)
+     return offset <= (PS2_RAM_SIZE - bytes);
+ }
+ 
+-static inline uint8_t Ps2FastRead8(const uint8_t *rdram, uint32_t addr)
+-{
+-    return rdram[addr & PS2_RAM_MASK];
++// Accesos que cruzan el final de los 32 MB (dan la vuelta al principio): casi nunca pasan, así que van
++// fuera de línea para no engordar cada acceso del código traducido.
++template <typename T>
++[[gnu::noinline]] inline T Ps2WrapRead(const uint8_t *rdram, uint32_t offset)
++{
++    alignas(16) uint8_t wrapped[sizeof(T)];
++    for (uint32_t i = 0; i < sizeof(T); ++i)
++        wrapped[i] = rdram[(offset + i) & PS2_RAM_MASK];
++    T value;
++    std::memcpy(&value, wrapped, sizeof(value));
++    return value;
+ }
+ 
+-static inline uint16_t Ps2FastRead16(const uint8_t *rdram, uint32_t addr)
++template <typename T>
++[[gnu::noinline]] inline void Ps2WrapWrite(uint8_t *rdram, uint32_t offset, T value)
+ {
+-    const uint32_t offset = addr & PS2_RAM_MASK;
+-    if (!Ps2FastRangeIsContiguous(offset, sizeof(uint16_t)))
+-    {
+-        uint8_t wrapped[sizeof(uint16_t)];
+-        for (uint32_t i = 0; i < sizeof(uint16_t); ++i)
+-        {
+-            wrapped[i] = rdram[(offset + i) & PS2_RAM_MASK];
+-        }
+-        uint16_t value;
+-        std::memcpy(&value, wrapped, sizeof(value));
+-        return value;
+-    }
+-
+-    uint16_t value;
+-    std::memcpy(&value, rdram + offset, sizeof(value));
+-    return value;
++    alignas(16) uint8_t wrapped[sizeof(T)];
++    std::memcpy(wrapped, &value, sizeof(value));
++    for (uint32_t i = 0; i < sizeof(T); ++i)
++        rdram[(offset + i) & PS2_RAM_MASK] = wrapped[i];
+ }
+ 
+-static inline uint32_t Ps2FastRead32(const uint8_t *rdram, uint32_t addr)
++template <typename T>
++static inline T Ps2FastReadT(const uint8_t *rdram, uint32_t addr)
+ {
+     const uint32_t offset = addr & PS2_RAM_MASK;
+-    if (!Ps2FastRangeIsContiguous(offset, sizeof(uint32_t)))
+-    {
+-        uint8_t wrapped[sizeof(uint32_t)];
+-        for (uint32_t i = 0; i < sizeof(uint32_t); ++i)
+-        {
+-            wrapped[i] = rdram[(offset + i) & PS2_RAM_MASK];
+-        }
+-        uint32_t value;
+-        std::memcpy(&value, wrapped, sizeof(value));
+-        return value;
+-    }
+-
+-    uint32_t value;
++    if (sizeof(T) > 1 && __builtin_expect(!Ps2FastRangeIsContiguous(offset, sizeof(T)), 0))
++        return Ps2WrapRead<T>(rdram, offset);
++    T value;
+     std::memcpy(&value, rdram + offset, sizeof(value));
+     return value;
+ }
+ 
+-static inline uint64_t Ps2FastRead64(const uint8_t *rdram, uint32_t addr)
++template <typename T>
++static inline void Ps2FastWriteT(uint8_t *rdram, uint32_t addr, T value)
+ {
+     const uint32_t offset = addr & PS2_RAM_MASK;
+-    if (!Ps2FastRangeIsContiguous(offset, sizeof(uint64_t)))
++    if (sizeof(T) > 1 && __builtin_expect(!Ps2FastRangeIsContiguous(offset, sizeof(T)), 0))
+     {
+-        uint8_t wrapped[sizeof(uint64_t)];
+-        for (uint32_t i = 0; i < sizeof(uint64_t); ++i)
+-        {
+-            wrapped[i] = rdram[(offset + i) & PS2_RAM_MASK];
+-        }
+-        uint64_t value;
+-        std::memcpy(&value, wrapped, sizeof(value));
+-        return value;
++        Ps2WrapWrite<T>(rdram, offset, value);
++        return;
+     }
+-
+-    uint64_t value;
+-    std::memcpy(&value, rdram + offset, sizeof(value));
+-    return value;
++    std::memcpy(rdram + offset, &value, sizeof(value));
+ }
+ 
+-static inline __m128i Ps2FastRead128(const uint8_t *rdram, uint32_t addr)
++static inline uint8_t Ps2FastRead8(const uint8_t *rdram, uint32_t addr) { return Ps2FastReadT<uint8_t>(rdram, addr); }
++static inline uint16_t Ps2FastRead16(const uint8_t *rdram, uint32_t addr) { return Ps2FastReadT<uint16_t>(rdram, addr); }
++static inline uint32_t Ps2FastRead32(const uint8_t *rdram, uint32_t addr) { return Ps2FastReadT<uint32_t>(rdram, addr); }
++static inline uint64_t Ps2FastRead64(const uint8_t *rdram, uint32_t addr) { return Ps2FastReadT<uint64_t>(rdram, addr); }
++static inline __m128i Ps2FastRead128(const uint8_t *rdram, uint32_t addr) { return Ps2FastReadT<__m128i>(rdram, addr); }
++static inline void Ps2FastWrite8(uint8_t *rdram, uint32_t addr, uint8_t value) { Ps2FastWriteT<uint8_t>(rdram, addr, value); }
++static inline void Ps2FastWrite16(uint8_t *rdram, uint32_t addr, uint16_t value) { Ps2FastWriteT<uint16_t>(rdram, addr, value); }
++static inline void Ps2FastWrite32(uint8_t *rdram, uint32_t addr, uint32_t value) { Ps2FastWriteT<uint32_t>(rdram, addr, value); }
++static inline void Ps2FastWrite64(uint8_t *rdram, uint32_t addr, uint64_t value) { Ps2FastWriteT<uint64_t>(rdram, addr, value); }
++static inline void Ps2FastWrite128(uint8_t *rdram, uint32_t addr, __m128i value) { Ps2FastWriteT<__m128i>(rdram, addr, value); }
++
++#define FAST_READ8(addr) Ps2FastRead8(rdram, (uint32_t)(addr))
++#define FAST_READ16(addr) Ps2FastRead16(rdram, (uint32_t)(addr))
++#define FAST_READ32(addr) Ps2FastRead32(rdram, (uint32_t)(addr))
++#define FAST_READ64(addr) Ps2FastRead64(rdram, (uint32_t)(addr))
++#define FAST_READ128(addr) Ps2FastRead128(rdram, (uint32_t)(addr))
++
++#define FAST_WRITE8(addr, val) Ps2FastWrite8(rdram, (uint32_t)(addr), (uint8_t)(val))
++#define FAST_WRITE16(addr, val) Ps2FastWrite16(rdram, (uint32_t)(addr), (uint16_t)(val))
++#define FAST_WRITE32(addr, val) Ps2FastWrite32(rdram, (uint32_t)(addr), (uint32_t)(val))
++#define FAST_WRITE64(addr, val) Ps2FastWrite64(rdram, (uint32_t)(addr), (uint64_t)(val))
++#define FAST_WRITE128(addr, val) Ps2FastWrite128(rdram, (uint32_t)(addr), (val))
++
++// Punto de observación de escrituras (FK_WWATCH, para depurar en PC; en la Switch no existe)
++template <typename T>
++static inline void Ps2TraceWriteT(uint8_t *rdram, uint32_t addr, const T &value, const R5900Context *ctx)
+ {
+-    const uint32_t offset = addr & PS2_RAM_MASK;
+-    if (!Ps2FastRangeIsContiguous(offset, sizeof(__m128i)))
+-    {
+-        alignas(16) uint8_t wrapped[sizeof(__m128i)];
+-        for (uint32_t i = 0; i < sizeof(__m128i); ++i)
+-        {
+-            wrapped[i] = rdram[(offset + i) & PS2_RAM_MASK];
+-        }
+-        __m128i value;
+-        std::memcpy(&value, wrapped, sizeof(value));
+-        return value;
+-    }
++#if defined(__SWITCH__)
++    (void)rdram, (void)addr, (void)value, (void)ctx;
++#else
++    uint64_t parts[2] = {0, 0};
++    std::memcpy(parts, &value, sizeof(T));
++    static constexpr const char *kNames[17] = {nullptr, "WRITE8", "WRITE16", nullptr, "WRITE32", nullptr, nullptr, nullptr, "WRITE64",
++                                               nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, "WRITE128"};
++    ps2TraceGuestWrite(rdram, addr, sizeof(T), parts[0], parts[1], kNames[sizeof(T)], ctx);
++#endif
++}
+ 
+-    __m128i value;
+-    std::memcpy(&value, rdram + offset, sizeof(value));
+-    return value;
++// Scratchpad (16 KB en 0x70000000 y su copia en 0xF0000000): directo si el acceso está alineado (los
++// desalineados los rechaza PS2Memory con una excepción del EE, como antes).
++static inline bool Ps2ScratchDirect(uint32_t addr, uint32_t bytes)
++{
++    return (addr & 0x7FFFC000u) == PS2_SCRATCHPAD_BASE && (addr & (bytes - 1u)) == 0u;
+ }
+ 
+-static inline void Ps2FastWrite8(uint8_t *rdram, uint32_t addr, uint8_t value)
++template <typename T>
++static inline T Ps2ScratchLoad(uint32_t addr)
+ {
+-    rdram[addr & PS2_RAM_MASK] = value;
++    T v;
++    std::memcpy(&v, ps2GetScratchpadHostPtr() + (addr & (PS2_SCRATCHPAD_SIZE - 1u)), sizeof(T));
++    return v;
+ }
+ 
+-static inline void Ps2FastWrite16(uint8_t *rdram, uint32_t addr, uint16_t value)
++template <typename T>
++static inline void Ps2ScratchStore(uint32_t addr, T v)
+ {
+-    const uint32_t offset = addr & PS2_RAM_MASK;
+-    if (!Ps2FastRangeIsContiguous(offset, sizeof(uint16_t)))
+-    {
+-        uint8_t wrapped[sizeof(uint16_t)];
+-        std::memcpy(wrapped, &value, sizeof(value));
+-        for (uint32_t i = 0; i < sizeof(uint16_t); ++i)
+-        {
+-            rdram[(offset + i) & PS2_RAM_MASK] = wrapped[i];
+-        }
+-        return;
+-    }
+-    std::memcpy(rdram + offset, &value, sizeof(value));
++    std::memcpy(ps2GetScratchpadHostPtr() + (addr & (PS2_SCRATCHPAD_SIZE - 1u)), &v, sizeof(T));
+ }
+ 
+-static inline void Ps2FastWrite32(uint8_t *rdram, uint32_t addr, uint32_t value)
++// Lo que no es RAM normal (registros, scratchpad, BIOS, VU...), fuera de línea
++template <typename T>
++[[gnu::noinline]] inline T Ps2ReadOther(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, uint32_t addr)
+ {
+-    const uint32_t offset = addr & PS2_RAM_MASK;
+-    if (!Ps2FastRangeIsContiguous(offset, sizeof(uint32_t)))
+-    {
+-        uint8_t wrapped[sizeof(uint32_t)];
+-        std::memcpy(wrapped, &value, sizeof(value));
+-        for (uint32_t i = 0; i < sizeof(uint32_t); ++i)
+-        {
+-            rdram[(offset + i) & PS2_RAM_MASK] = wrapped[i];
+-        }
+-        return;
+-    }
+-    std::memcpy(rdram + offset, &value, sizeof(value));
++    if (Ps2AddrClass(addr) == kPs2AddrScratch && Ps2ScratchDirect(addr, sizeof(T)))
++        return Ps2ScratchLoad<T>(addr);
++    if (!PS2Runtime::isSpecialAddress(addr))
++        return Ps2FastReadT<T>(rdram, addr);
++    if constexpr (sizeof(T) == 1)
++        return runtime->Load8(rdram, ctx, addr);
++    else if constexpr (sizeof(T) == 2)
++        return runtime->Load16(rdram, ctx, addr);
++    else if constexpr (sizeof(T) == 4)
++        return runtime->Load32(rdram, ctx, addr);
++    else if constexpr (sizeof(T) == 8)
++        return runtime->Load64(rdram, ctx, addr);
++    else
++        return runtime->Load128(rdram, ctx, addr);
+ }
+ 
+-static inline void Ps2FastWrite64(uint8_t *rdram, uint32_t addr, uint64_t value)
++// Al scratchpad, las de 32 bits van por el runtime si hay fines de DMA pendientes (Store32 es donde se
++// entregan a sus manejadores).
++template <typename T>
++[[gnu::noinline]] inline void Ps2WriteOther(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, uint32_t addr, T value)
+ {
+-    const uint32_t offset = addr & PS2_RAM_MASK;
+-    if (!Ps2FastRangeIsContiguous(offset, sizeof(uint64_t)))
++    if (Ps2AddrClass(addr) == kPs2AddrScratch && Ps2ScratchDirect(addr, sizeof(T)) &&
++        (sizeof(T) != 4 || !g_ps2DmacCausePending.load(std::memory_order_relaxed)))
+     {
+-        uint8_t wrapped[sizeof(uint64_t)];
+-        std::memcpy(wrapped, &value, sizeof(value));
+-        for (uint32_t i = 0; i < sizeof(uint64_t); ++i)
+-        {
+-            rdram[(offset + i) & PS2_RAM_MASK] = wrapped[i];
+-        }
++        Ps2TraceWriteT<T>(rdram, addr, value, ctx);
++        Ps2ScratchStore<T>(addr, value);
+         return;
+     }
+-    std::memcpy(rdram + offset, &value, sizeof(value));
+-}
+-
+-static inline void Ps2FastWrite128(uint8_t *rdram, uint32_t addr, __m128i value)
+-{
+-    const uint32_t offset = addr & PS2_RAM_MASK;
+-    if (!Ps2FastRangeIsContiguous(offset, sizeof(__m128i)))
++    if (!PS2Runtime::isSpecialAddress(addr))
+     {
+-        alignas(16) uint8_t wrapped[sizeof(__m128i)];
+-        std::memcpy(wrapped, &value, sizeof(value));
+-        for (uint32_t i = 0; i < sizeof(__m128i); ++i)
+-        {
+-            rdram[(offset + i) & PS2_RAM_MASK] = wrapped[i];
+-        }
++        Ps2TraceWriteT<T>(rdram, addr, value, ctx);
++        Ps2FastWriteT<T>(rdram, addr, value);
+         return;
+     }
+-    std::memcpy(rdram + offset, &value, sizeof(value));
+-}
+-
+-#define FAST_READ8(addr) Ps2FastRead8(rdram, (uint32_t)(addr))
+-#define FAST_READ16(addr) Ps2FastRead16(rdram, (uint32_t)(addr))
+-#define FAST_READ32(addr) Ps2FastRead32(rdram, (uint32_t)(addr))
+-#define FAST_READ64(addr) Ps2FastRead64(rdram, (uint32_t)(addr))
+-#define FAST_READ128(addr) Ps2FastRead128(rdram, (uint32_t)(addr))
+-
+-#define FAST_WRITE8(addr, val) Ps2FastWrite8(rdram, (uint32_t)(addr), (uint8_t)(val))
+-#define FAST_WRITE16(addr, val) Ps2FastWrite16(rdram, (uint32_t)(addr), (uint16_t)(val))
+-#define FAST_WRITE32(addr, val) Ps2FastWrite32(rdram, (uint32_t)(addr), (uint32_t)(val))
+-#define FAST_WRITE64(addr, val) Ps2FastWrite64(rdram, (uint32_t)(addr), (uint64_t)(val))
+-#define FAST_WRITE128(addr, val) Ps2FastWrite128(rdram, (uint32_t)(addr), (val))
+-
+-#define READ8(addr) ([&]() -> uint8_t {                       \
+-    uint32_t _addr = (uint32_t)(addr);                        \
+-    return PS2Runtime::isSpecialAddress(_addr)                \
+-        ? runtime->Load8(rdram, ctx, _addr)                   \
+-        : FAST_READ8(_addr); }())
+-
+-#define READ16(addr) ([&]() -> uint16_t {                     \
+-    uint32_t _addr = (uint32_t)(addr);                        \
+-    return PS2Runtime::isSpecialAddress(_addr)                \
+-        ? runtime->Load16(rdram, ctx, _addr)                  \
+-        : FAST_READ16(_addr); }())
+-
+-#define READ32(addr) ([&]() -> uint32_t {                     \
+-    uint32_t _addr = (uint32_t)(addr);                        \
+-    return PS2Runtime::isSpecialAddress(_addr)                \
+-        ? runtime->Load32(rdram, ctx, _addr)                  \
+-        : FAST_READ32(_addr); }())
+-
+-#define READ64(addr) ([&]() -> uint64_t {                     \
+-    uint32_t _addr = (uint32_t)(addr);                        \
+-    return PS2Runtime::isSpecialAddress(_addr)                \
+-        ? runtime->Load64(rdram, ctx, _addr)                  \
+-        : FAST_READ64(_addr); }())
+-
+-#define READ128(addr) ([&]() -> __m128i {                     \
+-    uint32_t _addr = (uint32_t)(addr);                        \
+-    return PS2Runtime::isSpecialAddress(_addr)                \
+-        ? runtime->Load128(rdram, ctx, _addr)                 \
+-        : FAST_READ128(_addr); }())
+-
+-#define WRITE8(addr, val)                                                            \
+-    do                                                                               \
+-    {                                                                                \
+-        uint32_t _addr = (addr);                                                     \
+-        if (PS2Runtime::isSpecialAddress(_addr))                                     \
+-            runtime->Store8(rdram, ctx, _addr, (val));                               \
+-        else                                                                         \
+-        {                                                                            \
+-            ps2TraceGuestWrite(rdram, _addr, 1u, (uint8_t)(val), 0u, "WRITE8", ctx); \
+-            FAST_WRITE8(_addr, (val));                                               \
+-        }                                                                            \
+-    } while (0)
+-
+-#define WRITE16(addr, val)                                                             \
+-    do                                                                                 \
+-    {                                                                                  \
+-        uint32_t _addr = (addr);                                                       \
+-        if (PS2Runtime::isSpecialAddress(_addr))                                       \
+-            runtime->Store16(rdram, ctx, _addr, (val));                                \
+-        else                                                                           \
+-        {                                                                              \
+-            ps2TraceGuestWrite(rdram, _addr, 2u, (uint16_t)(val), 0u, "WRITE16", ctx); \
+-            FAST_WRITE16(_addr, (val));                                                \
+-        }                                                                              \
+-    } while (0)
+-
+-#define WRITE32(addr, val)                                                             \
+-    do                                                                                 \
+-    {                                                                                  \
+-        uint32_t _addr = (addr);                                                       \
+-        if (PS2Runtime::isSpecialAddress(_addr))                                       \
+-            runtime->Store32(rdram, ctx, _addr, (val));                                \
+-        else                                                                           \
+-        {                                                                              \
+-            ps2TraceGuestWrite(rdram, _addr, 4u, (uint32_t)(val), 0u, "WRITE32", ctx); \
+-            FAST_WRITE32(_addr, (val));                                                \
+-        }                                                                              \
+-    } while (0)
+-
+-#define WRITE64(addr, val)                                                             \
+-    do                                                                                 \
+-    {                                                                                  \
+-        uint32_t _addr = (addr);                                                       \
+-        if (PS2Runtime::isSpecialAddress(_addr))                                       \
+-            runtime->Store64(rdram, ctx, _addr, (val));                                \
+-        else                                                                           \
+-        {                                                                              \
+-            ps2TraceGuestWrite(rdram, _addr, 8u, (uint64_t)(val), 0u, "WRITE64", ctx); \
+-            FAST_WRITE64(_addr, (val));                                                \
+-        }                                                                              \
++    if constexpr (sizeof(T) == 1)
++        runtime->Store8(rdram, ctx, addr, value);
++    else if constexpr (sizeof(T) == 2)
++        runtime->Store16(rdram, ctx, addr, value);
++    else if constexpr (sizeof(T) == 4)
++        runtime->Store32(rdram, ctx, addr, value);
++    else if constexpr (sizeof(T) == 8)
++        runtime->Store64(rdram, ctx, addr, value);
++    else
++        runtime->Store128(rdram, ctx, addr, value);
++}
++
++// Accesos del código traducido: una tabla dice si el MB es RAM normal (lo de casi siempre: acceso directo)
++#define PS2_READ_IMPL(T, addr) ([&]() -> T {                                  \
++    const uint32_t _addr = (uint32_t)(addr);                                 \
++    if (__builtin_expect(Ps2AddrClass(_addr) == kPs2AddrRam, 1))             \
++        return Ps2FastReadT<T>(rdram, _addr);                                \
++    return Ps2ReadOther<T>(rdram, ctx, runtime, _addr); }())
++
++#define READ8(addr) PS2_READ_IMPL(uint8_t, addr)
++#define READ16(addr) PS2_READ_IMPL(uint16_t, addr)
++#define READ32(addr) PS2_READ_IMPL(uint32_t, addr)
++#define READ64(addr) PS2_READ_IMPL(uint64_t, addr)
++#define READ128(addr) PS2_READ_IMPL(__m128i, addr)
++
++#define PS2_WRITE_IMPL(T, addr, val)                                         \
++    do                                                                       \
++    {                                                                        \
++        const uint32_t _addr = (addr);                                       \
++        const T _val = (T)(val);                                             \
++        if (__builtin_expect(Ps2AddrClass(_addr) == kPs2AddrRam, 1))         \
++        {                                                                    \
++            Ps2TraceWriteT<T>(rdram, _addr, _val, ctx);                      \
++            Ps2FastWriteT<T>(rdram, _addr, _val);                            \
++        }                                                                    \
++        else                                                                 \
++            Ps2WriteOther<T>(rdram, ctx, runtime, _addr, _val);              \
+     } while (0)
+ 
+-#define WRITE128(addr, val)                                                          \
+-    do                                                                               \
+-    {                                                                                \
+-        uint32_t _addr = (addr);                                                     \
+-        __m128i _value = (val);                                                      \
+-        if (PS2Runtime::isSpecialAddress(_addr))                                     \
+-            runtime->Store128(rdram, ctx, _addr, _value);                            \
+-        else                                                                         \
+-        {                                                                            \
+-            const uint64_t _lo = static_cast<uint64_t>(PS2_EXTRACT_EPI64_0(_value)); \
+-            const uint64_t _hi = static_cast<uint64_t>(PS2_EXTRACT_EPI64_1(_value)); \
+-            ps2TraceGuestWrite(rdram, _addr, 16u, _lo, _hi, "WRITE128", ctx);        \
+-            FAST_WRITE128(_addr, _value);                                            \
+-        }                                                                            \
+-    } while (0)
++#define WRITE8(addr, val) PS2_WRITE_IMPL(uint8_t, addr, val)
++#define WRITE16(addr, val) PS2_WRITE_IMPL(uint16_t, addr, val)
++#define WRITE32(addr, val) PS2_WRITE_IMPL(uint32_t, addr, val)
++#define WRITE64(addr, val) PS2_WRITE_IMPL(uint64_t, addr, val)
++#define WRITE128(addr, val) PS2_WRITE_IMPL(__m128i, addr, val)
+ 
+ // Packed Compare Greater Than (PCGT)
+ #define PS2_PCGTW(a, b) _mm_cmpgt_epi32((__m128i)(a), (__m128i)(b))
+@@ -864,7 +787,18 @@ inline __m128i ps2_u64_to_epi64_pair(uint64_t value)
  #define FPU_FLOOR_W_S(a) ((int32_t)floorf((float)(a)))
  #define FPU_CVT_S_W(a) ((float)(int32_t)(a))
  #define FPU_CVT_S_L(a) ((float)(int64_t)(a))
@@ -1997,6 +2414,87 @@ index d331ef0..6aaddb9 100644
  #define FPU_CVT_L_S(a) ((int64_t)(float)(a))
  #define FPU_C_F_S(a, b) (0)
  #define FPU_C_UN_S(a, b) (isnan((float)(a)) || isnan((float)(b)))
+@@ -974,10 +908,24 @@ inline __m128i ps2_qfsrv(__m128i rs, __m128i rt, uint32_t sa)
+ #define PS2_VSQRT(x) sqrtf(x)
+ #define PS2_VRSQRT(x) (1.0f / sqrtf(x))
+ 
+-#define GPR_U32(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0U : static_cast<uint32_t>(PS2_EXTRACT_EPI32_0(ctx_ptr->r[reg_idx])))
+-#define GPR_S32(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0 : PS2_EXTRACT_EPI32_0(ctx_ptr->r[reg_idx]))
+-#define GPR_U64(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0ULL : static_cast<uint64_t>(PS2_EXTRACT_EPI64_0(ctx_ptr->r[reg_idx])))
+-#define GPR_S64(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0LL : PS2_EXTRACT_EPI64_0(ctx_ptr->r[reg_idx]))
++// Los registros del EE son de 128 bits, pero casi todo usa solo la mitad baja: se lee y escribe como
++// un entero de 64 bits (un solo ldr/str en ARM) en vez de pasar por un registro vectorial.
++static inline uint64_t Ps2GprLow64(const R5900Context *ctx, int reg)
++{
++    uint64_t v;
++    std::memcpy(&v, &ctx->r[reg], sizeof(v));
++    return v;
++}
++static inline void Ps2SetGprLow64Scalar(R5900Context *ctx, int reg, uint64_t v)
++{
++    if (reg != 0)
++        std::memcpy(&ctx->r[reg], &v, sizeof(v));
++}
++
++#define GPR_U32(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0U : static_cast<uint32_t>(Ps2GprLow64(ctx_ptr, reg_idx)))
++#define GPR_S32(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0 : static_cast<int32_t>(Ps2GprLow64(ctx_ptr, reg_idx)))
++#define GPR_U64(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0ULL : Ps2GprLow64(ctx_ptr, reg_idx))
++#define GPR_S64(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0LL : static_cast<int64_t>(Ps2GprLow64(ctx_ptr, reg_idx)))
+ #define GPR_VEC(ctx_ptr, reg_idx) ((reg_idx == 0) ? _mm_setzero_si128() : ctx_ptr->r[reg_idx])
+ 
+ static inline void Ps2SetGprLow64(R5900Context *ctx, int reg, __m128i new_low)
+@@ -988,47 +936,14 @@ static inline void Ps2SetGprLow64(R5900Context *ctx, int reg, __m128i new_low)
+     }
+ }
+ 
+-#define SET_GPR_U32(ctx_ptr, reg_idx, val)                                \
+-    do                                                                    \
+-    {                                                                     \
+-        if ((reg_idx) != 0)                                               \
+-        {                                                                 \
+-            __m128i _newVal = _mm_cvtsi64_si128((int64_t)(int32_t)(val)); \
+-                                                                          \
+-            Ps2SetGprLow64(ctx_ptr, reg_idx, _newVal);                    \
+-        }                                                                 \
+-    } while (0)
++#define SET_GPR_U32(ctx_ptr, reg_idx, val) Ps2SetGprLow64Scalar(ctx_ptr, reg_idx, static_cast<uint64_t>((int64_t)(int32_t)(val)))
+ 
+ 
+-#define SET_GPR_ZE32(ctx_ptr, reg_idx, val)                               \
+-    do                                                                    \
+-    {                                                                     \
+-        if ((reg_idx) != 0)                                               \
+-        {                                                                 \
+-            __m128i _newVal = _mm_cvtsi64_si128((int64_t)(uint32_t)(val)); \
+-            Ps2SetGprLow64(ctx_ptr, reg_idx, _newVal);                    \
+-        }                                                                 \
+-    } while (0)
++#define SET_GPR_ZE32(ctx_ptr, reg_idx, val) Ps2SetGprLow64Scalar(ctx_ptr, reg_idx, static_cast<uint64_t>((int64_t)(uint32_t)(val)))
+ 
+-#define SET_GPR_S32(ctx_ptr, reg_idx, val)                                \
+-    do                                                                    \
+-    {                                                                     \
+-        if ((reg_idx) != 0)                                               \
+-        {                                                                 \
+-            __m128i _newVal = _mm_cvtsi64_si128((int64_t)(int32_t)(val)); \
+-            Ps2SetGprLow64(ctx_ptr, reg_idx, _newVal);                    \
+-        }                                                                 \
+-    } while (0)
++#define SET_GPR_S32(ctx_ptr, reg_idx, val) Ps2SetGprLow64Scalar(ctx_ptr, reg_idx, static_cast<uint64_t>((int64_t)(int32_t)(val)))
+ 
+-#define SET_GPR_U64(ctx_ptr, reg_idx, val)                       \
+-    do                                                           \
+-    {                                                            \
+-        if ((reg_idx) != 0)                                      \
+-        {                                                        \
+-            __m128i _newVal = _mm_cvtsi64_si128((int64_t)(val)); \
+-            Ps2SetGprLow64(ctx_ptr, reg_idx, _newVal);           \
+-        }                                                        \
+-    } while (0)
++#define SET_GPR_U64(ctx_ptr, reg_idx, val) Ps2SetGprLow64Scalar(ctx_ptr, reg_idx, static_cast<uint64_t>((int64_t)(val)))
+ 
+ #define SET_GPR_S64(ctx_ptr, reg_idx, val) SET_GPR_U64(ctx_ptr, reg_idx, val)
+ 
 diff --git a/ps2xRuntime/include/runtime/fk_audio_stream.h b/ps2xRuntime/include/runtime/fk_audio_stream.h
 new file mode 100644
 index 0000000..f669656
@@ -2023,10 +2521,10 @@ index 0000000..f669656
 +}
 diff --git a/ps2xRuntime/include/runtime/fk_platform.h b/ps2xRuntime/include/runtime/fk_platform.h
 new file mode 100644
-index 0000000..b6c0094
+index 0000000..4d99959
 --- /dev/null
 +++ b/ps2xRuntime/include/runtime/fk_platform.h
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,109 @@
 +#pragma once
 +// Pequeña capa de plataforma (PC / Nintendo Switch).
 +#include <atomic>
@@ -2068,6 +2566,12 @@ index 0000000..b6c0094
 +    void pinThread(Hilo h);
 +    // Tiempo de CPU (ns) que lleva gastado el hilo de ese papel (0 si no se sabe)
 +    uint64_t threadCpuNs(Hilo h);
++
++    // Perfil por muestreo (Switch, FK_PERFIL=1): un hilo aparte para cada milisegundo uno de los hilos de
++    // trabajo, apunta dónde está (pc, lr y los marcos de la pila) y lo vuelve a poner en marcha. Cada 20 s
++    // añade lo contado a <carpeta del juego>/perfil.bin (lo lee tools/perfil_switch.py con el .elf de la
++    // misma compilación). En PC no hace nada (allí está perf).
++    void startProfiler();
 +
 +    // Arranque propio de la plataforma (Switch: registro en la microSD, carpeta del juego...).
 +    // Devuelve la ruta del ejecutable del juego si la plataforma la decide (o nullptr).
@@ -2645,6 +3149,45 @@ index c784ff7..678d026 100644
  
  	void WriteCT32(u8* data, u32 bp, u32 bw, u32 x, u32 y, u32 value);
  	void WriteZ32(u8* data, u32 bp, u32 bw, u32 x, u32 y, u32 value);
+diff --git a/ps2xRuntime/include/runtime/ps2_address.h b/ps2xRuntime/include/runtime/ps2_address.h
+index f7689e0..ab9b076 100644
+--- a/ps2xRuntime/include/runtime/ps2_address.h
++++ b/ps2xRuntime/include/runtime/ps2_address.h
+@@ -1,6 +1,7 @@
+ #ifndef PS2_ADDRESS_H
+ #define PS2_ADDRESS_H
+ 
++#include <atomic>
+ #include <cstdint>
+ 
+ #include "runtime/ps2_memory.h"
+@@ -58,4 +59,26 @@ static inline constexpr bool Ps2IsSpecialAddress(uint32_t addr)
+     return Ps2IsPhysicalSpecialAddress(Ps2PhysicalAddress(addr));
+ }
+ 
++// Clase de cada MB del espacio de direcciones del EE, para no repetir en cada acceso del código traducido
++// todas las comparaciones de Ps2IsSpecialAddress (la tabla se llena en ps2_memory.cpp):
++//   0 = todo el MB va directo a la RAM, 1 = todo es especial (Load/Store del runtime),
++//   2 = hay de las dos cosas (se mira la dirección exacta), 3 = MB del scratchpad (0x70000000 y su copia
++//   en 0xF0000000): los accesos alineados a sus 16 KB van directos, el resto como en 2.
++enum : uint8_t
++{
++    kPs2AddrRam = 0,
++    kPs2AddrSpecial = 1,
++    kPs2AddrMixed = 2,
++    kPs2AddrScratch = 3,
++};
++extern uint8_t g_ps2AddrClass[4096];
++// true mientras haya fines de DMA sin entregar a sus manejadores: Store32 del runtime los entrega, así que
++// entonces las escrituras de 32 bits al scratchpad van por él como antes
++extern std::atomic<bool> g_ps2DmacCausePending;
++
++static inline uint8_t Ps2AddrClass(uint32_t addr)
++{
++    return g_ps2AddrClass[addr >> 20];
++}
++
+ #endif // PS2_ADDRESS_H
 diff --git a/ps2xRuntime/include/runtime/ps2_ipu.h b/ps2xRuntime/include/runtime/ps2_ipu.h
 index edd0980..bc913c8 100644
 --- a/ps2xRuntime/include/runtime/ps2_ipu.h
@@ -2851,10 +3394,10 @@ index 67c8184..b16ca73 100644
      int32_t readBranchVi(uint8_t reg) const;
 diff --git a/ps2xRuntime/include/runtime/ps2_vu1_aot.h b/ps2xRuntime/include/runtime/ps2_vu1_aot.h
 new file mode 100644
-index 0000000..738ef08
+index 0000000..8b6d1d2
 --- /dev/null
 +++ b/ps2xRuntime/include/runtime/ps2_vu1_aot.h
-@@ -0,0 +1,650 @@
+@@ -0,0 +1,683 @@
 +#ifndef PS2_VU1_AOT_H
 +#define PS2_VU1_AOT_H
 +
@@ -2872,6 +3415,9 @@ index 0000000..738ef08
 +
 +#include <algorithm>
 +#include <cmath>
++#if defined(__aarch64__)
++#include <arm_neon.h>
++#endif
 +#include <cstdint>
 +#include <cstring>
 +#include <limits>
@@ -3175,25 +3721,35 @@ index 0000000..738ef08
 +                dst[c] = r[c];
 +    }
 +
++    // MAX/MINI con los 4 carriles a la vez: la misma comparación y la misma elección que carril a carril
++    // ((a > b) ? a : b; con a == b, b), sobre operandos normalizados (sin NaN): resultado idéntico.
 +    template <bool IsMax, int R>
-+    static inline void minmax(VU &I, uint8_t dest, float *dst, uint8_t fs, uint8_t ft)
++    __attribute__((always_inline)) static inline void minmax(VU &I, uint8_t dest, float *dst, uint8_t fs, uint8_t ft)
 +    {
 +        VU1State &S = I.m_state;
-+        float rs = 0.0f;
++        const v4f a = floatv(nrmv(bitsv(ldv(S.vf[fs]))));
++        v4f b;
 +        if constexpr (R <= RBcW)
-+            rs = nrm(S.vf[ft][R]);
-+        else if constexpr (R == RI)
-+            rs = nrm(S.i);
-+        float r[4];
-+        for (int c = 0; c < 4; ++c)
 +        {
-+            const float a = nrm(S.vf[fs][c]);
-+            const float b = R == RVec ? nrm(S.vf[ft][c]) : rs;
-+            r[c] = IsMax ? ((a > b) ? a : b) : ((a < b) ? a : b);
++            const float x = nrm(S.vf[ft][R]);
++            b = v4f{x, x, x, x};
 +        }
-+        for (int c = 0; c < 4; ++c)
-+            if (dest & (8u >> c))
-+                dst[c] = r[c];
++        else if constexpr (R == RI)
++        {
++            const float x = nrm(S.i);
++            b = v4f{x, x, x, x};
++        }
++        else
++            b = floatv(nrmv(bitsv(ldv(S.vf[ft]))));
++        v4u take;
++        if constexpr (IsMax)
++            take = (v4u)(a > b);
++        else
++            take = (v4u)(a < b);
++        const v4u r = (bitsv(a) & take) | (bitsv(b) & ~take);
++        const v4u mask = laneMaskv(dest);
++        const v4u out = (r & mask) | (bitsv(ldv(dst)) & ~mask);
++        std::memcpy(dst, &out, 16);
 +    }
 +
 +    static inline int32_t floatToInt(float value, float scale)
@@ -3207,10 +3763,30 @@ index 0000000..738ef08
 +    }
 +
 +    template <int Shift>
-+    static inline void ftoi(VU &I, uint8_t dest, uint8_t ft, uint8_t fs)
++    __attribute__((always_inline)) static inline void ftoi(VU &I, uint8_t dest, uint8_t ft, uint8_t fs)
 +    {
 +        VU1State &S = I.m_state;
 +        constexpr float scale = Shift == 0 ? 1.0f : Shift == 4 ? 16.0f : Shift == 12 ? 4096.0f : 32768.0f;
++#if defined(__aarch64__)
++        // Los 4 carriles a la vez y sin pasar a double, con el mismo resultado que floatToInt: multiplicar
++        // por una potencia de 2 en float es exacto salvo desbordamiento, que con el redondeo hacia cero de
++        // la VU da ±FLT_MAX; y fcvtzs trunca y satura a INT32_MIN/INT32_MAX como el recorte de floatToInt
++        // (los operandos ya normalizados no son NaN).
++        {
++            const v4u in = nrmv(bitsv(ldv(S.vf[fs])));
++            float32x4_t v;
++            std::memcpy(&v, &in, 16);
++            if constexpr (Shift != 0)
++                v = vmulq_n_f32(v, scale);
++            const int32x4_t iv = vcvtq_s32_f32(v);
++            v4u r;
++            std::memcpy(&r, &iv, 16);
++            const v4u mask = laneMaskv(dest);
++            const v4u out = (r & mask) | (bitsv(ldv(S.vf[ft])) & ~mask);
++            std::memcpy(S.vf[ft], &out, 16);
++            return;
++        }
++#endif
 +        float r[4];
 +        for (int c = 0; c < 4; ++c)
 +        {
@@ -5023,10 +5599,10 @@ index 0000000..b260221
 +}
 diff --git a/ps2xRuntime/src/lib/fk_platform.cpp b/ps2xRuntime/src/lib/fk_platform.cpp
 new file mode 100644
-index 0000000..ffcb2bc
+index 0000000..9770106
 --- /dev/null
 +++ b/ps2xRuntime/src/lib/fk_platform.cpp
-@@ -0,0 +1,891 @@
+@@ -0,0 +1,1074 @@
 +// Capa de plataforma: PC (casi nada) y Nintendo Switch (homebrew con libnx).
 +//
 +// En la Switch el runtime usa raylib sobre SDL2 con el OpenGL de Mesa. Lo que raylib no trae ahí:
@@ -5057,6 +5633,8 @@ index 0000000..ffcb2bc
 +    u32 __nx_applet_type = AppletType_Application;
 +    extern u32 __nx_applet_exit_mode;
 +    NX_NORETURN void __libnx_exit(int rc);
++    extern char __start__;
++    extern char __end__;
 +}
 +#include <EGL/egl.h>
 +#include <EGL/eglext.h>
@@ -5285,6 +5863,183 @@ index 0000000..ffcb2bc
 +        if (R_FAILED(svcGetInfo(&ticks, InfoType_ThreadTickCount, g_threadHandle[h], UINT64_MAX)))
 +            return 0;
 +        return armTicksToNs(ticks);
++    }
++
++    namespace
++    {
++        // Pilas contadas en una ventana del perfil, por hilo: dirección donde estaba (pc), lr y las
++        // direcciones de vuelta de los marcos (x29), todas relativas al principio del .nro.
++        constexpr int kPerfilProf = 8;
++        constexpr int kPerfilTabla = 1 << 14;
++        constexpr uint32_t kPerfilFuera = 0xFFFFFFFFu;
++        struct PilaPerfil
++        {
++            uint32_t n;
++            uint8_t prof;
++            uint32_t dir[kPerfilProf];
++        };
++        struct TablaPerfil
++        {
++            PilaPerfil e[kPerfilTabla];
++            uint32_t muestras, perdidas, fallos;
++        };
++        TablaPerfil *g_perfil = nullptr;
++        // Zona de memoria de la pila de cada hilo (para seguir los marcos sin leer fuera de ella)
++        uint64_t g_pilaLo[kHilos], g_pilaHi[kHilos];
++
++        void perfilApunta(TablaPerfil &t, const uint32_t *dir, int prof)
++        {
++            uint32_t h = 2166136261u;
++            for (int i = 0; i < prof; ++i)
++                h = (h ^ dir[i]) * 16777619u;
++            ++t.muestras;
++            for (int i = 0; i < 32; ++i)
++            {
++                PilaPerfil &p = t.e[(h + i) & (kPerfilTabla - 1)];
++                if (p.n == 0)
++                {
++                    p.n = 1;
++                    p.prof = static_cast<uint8_t>(prof);
++                    std::memcpy(p.dir, dir, sizeof(uint32_t) * prof);
++                    return;
++                }
++                if (p.prof == prof && std::memcmp(p.dir, dir, sizeof(uint32_t) * prof) == 0)
++                {
++                    ++p.n;
++                    return;
++                }
++            }
++            ++t.perdidas;
++        }
++
++        // Una muestra del hilo h: pausarlo, leer su contexto y sus marcos, y dejarlo seguir. Mientras está
++        // parado no se llama a nada que pueda esperar un cerrojo (el hilo podría tenerlo).
++        void perfilMuestra(int h, uint64_t base, uint64_t fin)
++        {
++            const Handle th = g_threadHandle[h];
++            if (R_FAILED(svcSetThreadActivity(th, ThreadActivity_Paused)))
++            {
++                ++g_perfil[h].fallos;
++                return;
++            }
++            ThreadContext c{};
++            const bool ok = R_SUCCEEDED(svcGetThreadContext3(&c, th));
++            uint64_t raw[kPerfilProf];
++            int prof = 0;
++            if (ok)
++            {
++                raw[prof++] = c.pc.x;
++                raw[prof++] = c.lr;
++                const uint64_t sp = c.sp;
++                if (sp >= g_pilaLo[h] && sp < g_pilaHi[h])
++                {
++                    uint64_t fp = c.fp;
++                    while (prof < kPerfilProf && fp >= sp && fp + 16 <= g_pilaHi[h] && (fp & 7) == 0)
++                    {
++                        const uint64_t *rec = reinterpret_cast<const uint64_t *>(fp);
++                        raw[prof++] = rec[1];
++                        if (rec[0] <= fp)
++                            break;
++                        fp = rec[0];
++                    }
++                }
++            }
++            svcSetThreadActivity(th, ThreadActivity_Runnable);
++            if (!ok)
++            {
++                ++g_perfil[h].fallos;
++                return;
++            }
++            // Zona de la pila: se busca la primera vez (y si el hilo cambió de pila)
++            if (c.sp < g_pilaLo[h] || c.sp >= g_pilaHi[h])
++            {
++                MemoryInfo mi{};
++                u32 pi = 0;
++                if (R_SUCCEEDED(svcQueryMemory(&mi, &pi, c.sp)) && (mi.perm & Perm_R))
++                {
++                    g_pilaLo[h] = mi.addr;
++                    g_pilaHi[h] = mi.addr + mi.size;
++                }
++            }
++            uint32_t dir[kPerfilProf];
++            for (int i = 0; i < prof; ++i)
++                dir[i] = (raw[i] >= base && raw[i] < fin) ? static_cast<uint32_t>(raw[i] - base) : kPerfilFuera;
++            perfilApunta(g_perfil[h], dir, prof);
++        }
++
++        // perfil.bin: por ventana, "FKP1", número, ms, y por hilo muestras/perdidas/fallos y las pilas
++        // (u32 veces, u8 profundidad, direcciones)
++        void perfilVuelca(const char *path, uint32_t ventana, uint32_t ms)
++        {
++            FILE *f = std::fopen(path, "ab");
++            if (!f)
++                return;
++            static char buf[1 << 16];
++            setvbuf(f, buf, _IOFBF, sizeof(buf));
++            const uint32_t cab[3] = {0x31504B46u, ventana, ms};
++            std::fwrite(cab, sizeof(cab), 1, f);
++            for (int h = 0; h < kHilos; ++h)
++            {
++                TablaPerfil &t = g_perfil[h];
++                uint32_t usadas = 0;
++                for (const PilaPerfil &p : t.e)
++                    usadas += p.n ? 1u : 0u;
++                const uint32_t hc[4] = {t.muestras, t.perdidas, t.fallos, usadas};
++                std::fwrite(hc, sizeof(hc), 1, f);
++                for (const PilaPerfil &p : t.e)
++                {
++                    if (!p.n)
++                        continue;
++                    std::fwrite(&p.n, 4, 1, f);
++                    std::fwrite(&p.prof, 1, 1, f);
++                    std::fwrite(p.dir, 4, p.prof, f);
++                }
++                std::fprintf(stderr, "%s%s=%u", h ? " " : "[fk-perfil] ventana ", h == kHiloEe ? "ee" : h == kHiloVu ? "vu" : h == kHiloGs ? "gs" : "gif",
++                             t.muestras);
++                std::memset(&t, 0, sizeof(t));
++            }
++            std::fclose(f);
++            std::fprintf(stderr, " muestras en %u ms (perfil.bin, ventana %u)\n", ms, ventana);
++        }
++    }
++
++    void startProfiler()
++    {
++        const char *e = std::getenv("FK_PERFIL");
++        if (!e || e[0] != '1' || g_perfil)
++            return;
++        g_perfil = new TablaPerfil[kHilos]();
++        static char path[600];
++        std::snprintf(path, sizeof(path), "%s", "/switch/freekstyle/perfil.bin");
++        if (FILE *f = std::fopen(path, "wb"))
++            std::fclose(f);
++        static Thread t;
++        auto fn = [](void *arg) {
++            const char *p = static_cast<const char *>(arg);
++            const uint64_t base = reinterpret_cast<uintptr_t>(&__start__);
++            const uint64_t fin = reinterpret_cast<uintptr_t>(&__end__);
++            uint32_t ventana = 0;
++            uint64_t t0 = armGetSystemTick();
++            for (unsigned i = 0;; ++i)
++            {
++                svcSleepThread(1000000);
++                const int h = static_cast<int>(i % kHilos);
++                if (g_threadKnown[h])
++                    perfilMuestra(h, base, fin);
++                const uint64_t ms = armTicksToNs(armGetSystemTick() - t0) / 1000000u;
++                if (ms >= 20000)
++                {
++                    perfilVuelca(p, ventana++, static_cast<uint32_t>(ms));
++                    t0 = armGetSystemTick();
++                }
++            }
++        };
++        if (R_SUCCEEDED(threadCreate(&t, fn, path, nullptr, 0x10000, 0x24, -2)))
++        {
++            svcSetThreadCoreMask(t.handle, 2, 0x7u);
++            threadStart(&t);
++            std::fprintf(stderr, "[fk-perfil] perfil por muestreo en marcha (sdmc:%s)\n", path);
++        }
 +    }
 +
 +    bool isSwitch() { return true; }
@@ -5527,8 +6282,11 @@ index 0000000..ffcb2bc
 +        // bloques en el registro, mientras se optimiza la VU1
 +        setenv("FK_VU_RAPIDO", "1", 0);
 +        setenv("FK_PERFIL_VU", "1", 0);
++        // Perfil por muestreo de los hilos (perfil.bin), mientras se busca qué frena las películas y la carrera
++        setenv("FK_PERFIL", "1", 0);
 +        loadOptions();
 +        initClocks();
++        startProfiler();
 +        std::snprintf(g_elfPath, sizeof(g_elfPath), "%s/SLES_507.53", kGameDir);
 +        return g_elfPath;
 +    }
@@ -5560,6 +6318,7 @@ index 0000000..ffcb2bc
 +        return 0;
 +    }
 +#endif
++    void startProfiler() {}
 +    void glLockReport() {}
 +    bool directPresent() { return false; }
 +    void screenSize(int &w, int &h) { w = h = 0; }
@@ -13960,16 +14719,22 @@ index e7cf0c1..c589e5f 100644
      }
  }
 diff --git a/ps2xRuntime/src/lib/ps2_memory.cpp b/ps2xRuntime/src/lib/ps2_memory.cpp
-index 2c4d0b2..b0ad697 100644
+index 2c4d0b2..1b31a5d 100644
 --- a/ps2xRuntime/src/lib/ps2_memory.cpp
 +++ b/ps2xRuntime/src/lib/ps2_memory.cpp
-@@ -1,4 +1,5 @@
+@@ -1,9 +1,11 @@
  #include "runtime/ps2_memory.h"
 +#include "runtime/fk_platform.h"
  static bool fkTraceIpu();
  #include "runtime/ps2_address.h"
  #include "runtime/gs/gs_frontend.h"
-@@ -12,6 +13,279 @@ static bool fkTraceIpu();
+ #include "ps2_log.h"
+ #include <atomic>
++#include <array>
+ #include <cstdlib>
+ #include <cstdio>
+ #include <cstring>
+@@ -12,6 +14,308 @@ static bool fkTraceIpu();
  #include <algorithm>
  #include <string>
  #include <vector>
@@ -13993,6 +14758,35 @@ index 2c4d0b2..b0ad697 100644
 +std::atomic<uint64_t> g_fkProfVuPostBytes{0}, g_fkProfVuPosts{0}; // lo que el EE manda al hilo de VU1
 +bool fkProfEnabled();
 +void fkProfRegisterVuThread();
++// Tabla de clases de dirección del código traducido (ver Ps2AddrClass en ps2_runtime_macros.h). Las zonas
++// especiales empiezan y acaban en múltiplos de 4 KB, así que basta mirar cada MB de 4 KB en 4 KB.
++static_assert(PS2_IO_BASE % 0x1000u == 0 && PS2_IO_SIZE % 0x1000u == 0 && PS2_BIOS_BASE % 0x1000u == 0 &&
++                  PS2_BIOS_SIZE % 0x1000u == 0 && PS2_SCRATCHPAD_SIZE % 0x1000u == 0 &&
++                  PS2_GS_PRIV_REG_SIZE % 0x1000u == 0 && PS2_VU0_DATA_BASE % 0x1000u == 0 &&
++                  (PS2_VU1_CODE_BASE + PS2_VU1_CODE_SIZE) % 0x1000u == 0,
++              "las zonas especiales deben ir en páginas de 4 KB");
++uint8_t g_ps2AddrClass[4096];
++std::atomic<bool> g_ps2DmacCausePending{false};
++namespace
++{
++    const bool s_ps2AddrClassReady = [] {
++        for (uint32_t mb = 0; mb < 4096u; ++mb)
++        {
++            const uint32_t base = mb << 20;
++            if ((base & 0x7FF00000u) == PS2_SCRATCHPAD_BASE)
++            {
++                g_ps2AddrClass[mb] = kPs2AddrScratch;
++                continue;
++            }
++            bool special = false, direct = false;
++            for (uint32_t off = 0; off < (1u << 20); off += 0x1000u)
++                (Ps2IsSpecialAddress(base + off) ? special : direct) = true;
++            g_ps2AddrClass[mb] = special ? (direct ? kPs2AddrMixed : kPs2AddrSpecial) : kPs2AddrRam;
++        }
++        return true;
++    }();
++}
++
 +namespace
 +{
 +    bool fkGsPathEnabled()
@@ -14249,7 +15043,7 @@ index 2c4d0b2..b0ad697 100644
  
  namespace
  {
-@@ -249,6 +523,7 @@ PS2Memory::PS2Memory()
+@@ -249,6 +553,7 @@ PS2Memory::PS2Memory()
  
  PS2Memory::~PS2Memory()
  {
@@ -14257,7 +15051,7 @@ index 2c4d0b2..b0ad697 100644
      if (m_rdram)
      {
          delete[] m_rdram;
-@@ -565,9 +840,13 @@ const uint8_t *PS2Memory::mapVuMemory(uint32_t physAddr, uint32_t size, uint32_t
+@@ -565,9 +870,13 @@ const uint8_t *PS2Memory::mapVuMemory(uint32_t physAddr, uint32_t size, uint32_t
      }
      if (const uint8_t *ptr = mapRange(PS2_VU1_CODE_BASE, PS2_VU1_CODE_SIZE, m_vu1Code))
      {
@@ -14272,7 +15066,7 @@ index 2c4d0b2..b0ad697 100644
  }
  
  uint32_t PS2Memory::translateAddress(uint32_t virtualAddress)
-@@ -978,6 +1257,9 @@ void PS2Memory::write32(uint32_t address, uint32_t value)
+@@ -978,6 +1287,9 @@ void PS2Memory::write32(uint32_t address, uint32_t value)
          }
          else if (uint64_t *reg = gsRegPtr(gs_regs, address))
          {
@@ -14282,7 +15076,7 @@ index 2c4d0b2..b0ad697 100644
              uint64_t mask = 0xFFFFFFFFULL << (off * 8);
              uint64_t newVal = (*reg & ~mask) | ((uint64_t)value << (off * 8));
              static const bool trace = std::getenv("FK_TRACE_GS") != nullptr;
-@@ -1043,6 +1325,8 @@ void PS2Memory::write64(uint32_t address, uint64_t value)
+@@ -1043,6 +1355,8 @@ void PS2Memory::write64(uint32_t address, uint64_t value)
              static const bool trace = std::getenv("FK_TRACE_GS") != nullptr;
              if (trace && (regOff == 0u || regOff == 0x20u || regOff == 0x70u || regOff == 0x80u))
                  std::fprintf(stderr, "[fk-gs] write64 priv+%03x = %llx\n", regOff, (unsigned long long)value);
@@ -14291,7 +15085,7 @@ index 2c4d0b2..b0ad697 100644
              *reg = value;
          }
          return;
-@@ -1110,6 +1394,12 @@ void PS2Memory::write128(uint32_t address, __m128i value)
+@@ -1110,6 +1424,12 @@ void PS2Memory::write128(uint32_t address, __m128i value)
      {
          alignas(16) uint8_t fifoData[16];
          _mm_storeu_si128(reinterpret_cast<__m128i *>(fifoData), value);
@@ -14304,7 +15098,7 @@ index 2c4d0b2..b0ad697 100644
          processVIF1Data(fifoData, sizeof(fifoData));
          return;
      }
-@@ -1153,6 +1443,8 @@ void PS2Memory::write128(uint32_t address, __m128i value)
+@@ -1153,6 +1473,8 @@ void PS2Memory::write128(uint32_t address, __m128i value)
  
  bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
  {
@@ -14313,7 +15107,7 @@ index 2c4d0b2..b0ad697 100644
      size_t timerIndex = 0u;
      uint32_t timerOffset = 0u;
      if (decodeEeTimerRegister(address, timerIndex, timerOffset))
-@@ -1387,6 +1679,29 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
+@@ -1387,6 +1709,29 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
  
                  if (mode == 0 && qwc > 0)
                  {
@@ -14343,7 +15137,7 @@ index 2c4d0b2..b0ad697 100644
                      enqueueTransfer(madr, qwc);
                  }
                  else if (mode == 1)
-@@ -1396,7 +1711,7 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
+@@ -1396,7 +1741,7 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                      uint32_t asr1 = m_ioRegisters[channelBase + 0x50];
                      uint32_t asp = (chcr >> 4) & 0x3u;
                      const bool tieEnabled = (chcr & (1u << 7)) != 0u;
@@ -14352,7 +15146,7 @@ index 2c4d0b2..b0ad697 100644
                      std::vector<uint8_t> chainBuf;
  
                      auto appendData = [&](uint32_t srcAddr, uint32_t qwCount)
-@@ -1428,6 +1743,24 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
+@@ -1428,6 +1773,24 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                                  chunk = maxSz2 - src;
                              if (chunk == 0)
                                  break;
@@ -14377,7 +15171,7 @@ index 2c4d0b2..b0ad697 100644
                              chainBuf.insert(chainBuf.end(), base2 + src, base2 + src + chunk);
                              bytes -= chunk;
                              src += chunk;
-@@ -1573,6 +1906,39 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
+@@ -1573,6 +1936,39 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                              break;
                      }
  
@@ -14417,7 +15211,7 @@ index 2c4d0b2..b0ad697 100644
                      m_ioRegisters[channelBase + 0x30] = tagAddr;
                      m_ioRegisters[channelBase + 0x40] = asr0;
                      m_ioRegisters[channelBase + 0x50] = asr1;
-@@ -1636,6 +2002,37 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
+@@ -1636,6 +2032,37 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
      return false;
  }
  
@@ -14455,7 +15249,7 @@ index 2c4d0b2..b0ad697 100644
  bool PS2Memory::tryProcessScratchpadDma(uint32_t channelBase, uint32_t chcr)
  {
      static constexpr uint32_t kSprFromChannel = 0x1000D000u;
-@@ -1666,14 +2063,12 @@ bool PS2Memory::tryProcessScratchpadDma(uint32_t channelBase, uint32_t chcr)
+@@ -1666,14 +2093,12 @@ bool PS2Memory::tryProcessScratchpadDma(uint32_t channelBase, uint32_t chcr)
          uint32_t asp = (chcr >> 4) & 3u;
          auto toScratch = [&](const uint8_t *src, uint32_t bytes)
          {
@@ -14472,7 +15266,7 @@ index 2c4d0b2..b0ad697 100644
              sadr = (sadr + bytes) & (PS2_SCRATCHPAD_SIZE - 1u);
          };
          std::vector<uint8_t> buf;
-@@ -1916,6 +2311,54 @@ void PS2Memory::processPendingTransfers()
+@@ -1916,6 +2341,54 @@ void PS2Memory::processPendingTransfers()
          gifStat = (gifStat & ~kGifFqcMask) | (observedGifQwc << 24u);
      }
  
@@ -14527,7 +15321,7 @@ index 2c4d0b2..b0ad697 100644
      for (size_t idx = 0; idx < m_pendingGifTransfers.size(); ++idx)
      {
          auto &p = m_pendingGifTransfers[idx];
-@@ -2039,6 +2482,36 @@ void PS2Memory::processPendingTransfers()
+@@ -2039,6 +2512,36 @@ void PS2Memory::processPendingTransfers()
      m_pendingVif0Transfers.clear();
  
      const bool hadVif1 = !m_pendingVif1Transfers.empty();
@@ -14564,7 +15358,7 @@ index 2c4d0b2..b0ad697 100644
      for (auto &p : m_pendingVif1Transfers)
      {
          if (!p.chainData.empty())
-@@ -2096,7 +2569,7 @@ void PS2Memory::processPendingTransfers()
+@@ -2096,7 +2599,7 @@ void PS2Memory::processPendingTransfers()
      }
      m_pendingVif1Transfers.clear();
  
@@ -14573,7 +15367,23 @@ index 2c4d0b2..b0ad697 100644
          m_gifArbiter->drain();
  
      static constexpr uint32_t GIF_CHANNEL = 0x1000A000;
-@@ -2185,6 +2658,30 @@ void PS2Memory::submitGifPacket(GifPathId pathId, const uint8_t *data, uint32_t
+@@ -2146,6 +2649,7 @@ void PS2Memory::queueCompletedDmacCause(uint32_t cause)
+ {
+     std::lock_guard<std::mutex> lock(m_completedDmacMutex);
+     m_completedDmacCauses.push_back(cause);
++    g_ps2DmacCausePending.store(true, std::memory_order_relaxed);
+ }
+ 
+ std::vector<uint32_t> PS2Memory::consumeCompletedDmacCauses()
+@@ -2153,6 +2657,7 @@ std::vector<uint32_t> PS2Memory::consumeCompletedDmacCauses()
+     std::lock_guard<std::mutex> lock(m_completedDmacMutex);
+     std::vector<uint32_t> causes;
+     causes.swap(m_completedDmacCauses);
++    g_ps2DmacCausePending.store(false, std::memory_order_relaxed);
+     return causes;
+ }
+ 
+@@ -2185,6 +2690,30 @@ void PS2Memory::submitGifPacket(GifPathId pathId, const uint8_t *data, uint32_t
      if (!data || sizeBytes < 16)
          return;
  
@@ -14604,7 +15414,7 @@ index 2c4d0b2..b0ad697 100644
      if (pathId == GifPathId::Path3)
      {
          if (m_path3Masked)
-@@ -2517,6 +3014,8 @@ int PS2Memory::pollDmaRegisters()
+@@ -2517,6 +3046,8 @@ int PS2Memory::pollDmaRegisters()
  
  uint32_t PS2Memory::readIORegister(uint32_t address)
  {
@@ -14613,7 +15423,7 @@ index 2c4d0b2..b0ad697 100644
      size_t timerIndex = 0u;
      uint32_t timerOffset = 0u;
      if (decodeEeTimerRegister(address, timerIndex, timerOffset))
-@@ -2773,8 +3272,7 @@ bool PS2Memory::copyGuestBytes(uint32_t address, uint8_t *dst, uint32_t size)
+@@ -2773,8 +3304,7 @@ bool PS2Memory::copyGuestBytes(uint32_t address, uint8_t *dst, uint32_t size)
      // Direcciones de DMA: bit 31 (SPR) = scratchpad; si no, RAM principal.
      if ((address & 0x80000000u) || (address & 0xF0000000u) == 0x70000000u)
      {
@@ -14623,7 +15433,7 @@ index 2c4d0b2..b0ad697 100644
          return true;
      }
      const uint32_t phys = address & PS2_RAM_MASK;
-@@ -2788,8 +3286,7 @@ bool PS2Memory::storeGuestBytes(uint32_t address, const uint8_t *src, uint32_t s
+@@ -2788,8 +3318,7 @@ bool PS2Memory::storeGuestBytes(uint32_t address, const uint8_t *src, uint32_t s
  {
      if ((address & 0x80000000u) || (address & 0xF0000000u) == 0x70000000u)
      {

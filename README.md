@@ -39,6 +39,9 @@ Este repositorio **no contiene ningún archivo del juego**. Cada usuario debe ap
 | `tools/gen_fkgl.py` | Regenera `fk_gl.h`/`fk_gl.cpp` (cargador mínimo de OpenGL del dibujador por GPU) con las funciones y constantes que usan sus fuentes |
 | `tools/vu_aotdiff.cpp` | Reproduce una diferencia entre AOT e intérprete guardada por `FK_VU_AOT_CHECK=/carpeta` |
 | `tools/vu1_grabacion.py` | Separa una grabación de VU1 hecha con el botón (`grabaciones/vu1NNNN.bin`) en los archivos de `FK_DUMP_VU1` para `tools/vu1_replay.cpp` |
+| `tools/gs_quien_pinta.cpp` | Reproduce una grabación del GS con el rasterizador por CPU y dice qué primitivas cambian un rectángulo del búfer de color, con todo su estado (textura, prueba alfa, mezcla, Z), y a qué búferes dibuja el vsync |
+| `tools/ee_clases_test.cpp` | Comprueba con las 2^32 direcciones que la tabla de clases de dirección del código traducido decide lo mismo que `Ps2IsSpecialAddress` |
+| `tools/perfil_switch.py` | Lee el `perfil.bin` del perfil por muestreo de la Switch (`FK_PERFIL`) con el `.elf` de esa compilación: por ventana de 20 s y por hilo, las funciones donde está (propio), las del juego con lo que llaman y quién llama a las del runtime |
 | `tools/vu_aot_bench.cpp` | Banco de pruebas del AOT de VU sin los datos del juego: casos aleatorios con el microcódigo real, hash de todo el estado que toca el AOT y tiempo. Para validar un cambio del generador: misma salida con el AOT antiguo y el nuevo. Compilado para ARM (`-DBANCO_SOLO_VU`) corre con qemu |
 | `tools/ipu_lsc_test.cpp` | Prueba aislada del IPU: decodifica una imagen `.LSC` |
 | `tools/ipu_mpeg_test.cpp` | Prueba aislada del IPU con MPEG-2 real (imagen I comparada con una referencia) |
@@ -87,6 +90,7 @@ En la Switch el runtime usa raylib sobre SDL2 + EGL/OpenGL de Mesa (nouveau). Lo
 | `FK_SWITCH_PRESENTAR` | — | `principal` = presentar desde el hilo principal (sistema antiguo) |
 | `FK_VU_RAPIDO` | `0` | `1` = microcódigo de VU traducido en **modo rápido**: sin la normalización de floats de la PS2 hecha a mano (los desnormales los pone a cero la FPU y el exponente 255 se sigue corrigiendo). ≈ 20 % menos instrucciones en la VU; solo cambia el resultado en casos límite de MADD/MSUB (ver `VU1AotMath` en `ps2_vu1_aot.h`). Con `FK_VU_AOT_CHECK` saldrán esas diferencias |
 | `FK_PERFIL_VU` | `0` | `1` = en cada informe de `FK_PROF`, los bloques traducidos de VU1/VU0 que más tiempo gastan (`[fk-perfil-vu]`: pc, ms/vsync, llamadas, ns por llamada) |
+| `FK_PERFIL` | `1` en Switch | Perfil por muestreo de los hilos de trabajo: cada milisegundo se para un instante uno (EE, VU1, GS, GIF) y se apunta dónde está (pc, lr y los marcos de la pila). Cada 20 s se añade a `perfil.bin` en la carpeta del juego; `tools/perfil_switch.py perfil.bin ps2EntryRunner.elf` dice por ventana qué funciones gastan el tiempo (hace falta el `.elf` de la misma compilación). `0` lo apaga |
 | `FK_NUCLEOS` | `0,1,2,2` | Núcleo de cada hilo de trabajo: EE, VU1, GS y paquetes GIF. Su tiempo de CPU sale en `[fk-hilos]` |
 
 ## Estado actual

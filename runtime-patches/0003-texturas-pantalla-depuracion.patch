@@ -16301,7 +16301,7 @@ index 5f55d38..4eb28b9 100644
                      else
                      {
 diff --git a/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp b/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp
-index a38f817..b0a880c 100644
+index a38f817..765e871 100644
 --- a/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp
 +++ b/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp
 @@ -1,4 +1,5 @@
@@ -16325,7 +16325,7 @@ index a38f817..b0a880c 100644
  
  namespace
  {
-@@ -20,6 +28,70 @@ namespace
+@@ -20,6 +28,76 @@ namespace
      {
          return static_cast<uint8_t>(1u << (3u - component));
      }
@@ -16368,8 +16368,14 @@ index a38f817..b0a880c 100644
 +    inline uint64_t vuTick()
 +    {
 +#if defined(__aarch64__)
++        // Horizon solo deja leer el contador físico desde un programa (cntvct_el0 da una excepción y
++        // el juego se cae); en Linux, el virtual.
 +        uint64_t v;
++#if defined(__SWITCH__)
++        asm volatile("mrs %0, cntpct_el0" : "=r"(v));
++#else
 +        asm volatile("mrs %0, cntvct_el0" : "=r"(v));
++#endif
 +        return v;
 +#elif defined(__x86_64__) || defined(__i386__)
 +        return __rdtsc();
@@ -16396,7 +16402,7 @@ index a38f817..b0a880c 100644
  }
  
  void VU1Interpreter::addVfRead(InstructionUsage &usage, uint8_t reg, uint8_t lanes)
-@@ -66,22 +138,36 @@ VU1Interpreter::VU1Interpreter(Unit unit)
+@@ -66,22 +144,36 @@ VU1Interpreter::VU1Interpreter(Unit unit)
  
  void VU1Interpreter::resetScheduler()
  {
@@ -16445,7 +16451,7 @@ index a38f817..b0a880c 100644
      m_workingClip = m_state.clip;
      m_viBranchBackupValue = 0;
      m_viBranchBackupReg = 0;
-@@ -97,7 +183,11 @@ void VU1Interpreter::reset()
+@@ -97,7 +189,11 @@ void VU1Interpreter::reset()
      m_state.vf[0][3] = 1.0f;
      m_state.q = 1.0f;
      m_state.r = 0x3F800000u;
@@ -16458,7 +16464,7 @@ index a38f817..b0a880c 100644
      resetScheduler();
  }
  
-@@ -106,23 +196,6 @@ float VU1Interpreter::broadcast(const float *vf, uint8_t bc)
+@@ -106,23 +202,6 @@ float VU1Interpreter::broadcast(const float *vf, uint8_t bc)
      return normalizeOperand(vf[bc & 3u]);
  }
  
@@ -16482,7 +16488,7 @@ index a38f817..b0a880c 100644
  float VU1Interpreter::normalizeResult(float value, uint32_t &laneFlags) const
  {
      uint32_t bits = 0;
-@@ -203,6 +276,19 @@ void VU1Interpreter::normalizeFmacResult(float *result, uint8_t dest,
+@@ -203,6 +282,19 @@ void VU1Interpreter::normalizeFmacResult(float *result, uint8_t dest,
          if ((dest & laneForComponent(component)) == 0u)
              continue;
  
@@ -16502,7 +16508,7 @@ index a38f817..b0a880c 100644
          long double exactResult = 0.0L;
          if (calculateFmacExactResult(component, exactResult))
          {
-@@ -478,6 +564,21 @@ uint32_t VU1Interpreter::calculateFmacProductSticky(uint8_t dest) const
+@@ -478,6 +570,21 @@ uint32_t VU1Interpreter::calculateFmacProductSticky(uint8_t dest) const
          }
  
          float product = left * right;
@@ -16524,7 +16530,7 @@ index a38f817..b0a880c 100644
          const long double exactProduct = static_cast<long double>(left) * static_cast<long double>(right);
          const uint8_t productFlags = normalizeFmacExactResult(product, exactProduct);
          // Product-sum instructions report Z/S/U/O from the add/subtract result
-@@ -514,25 +615,33 @@ void VU1Interpreter::updateFmacFlags(const uint8_t laneFlags[4], uint8_t dest,
+@@ -514,25 +621,33 @@ void VU1Interpreter::updateFmacFlags(const uint8_t laneFlags[4], uint8_t dest,
          status |= flags;
      }
  
@@ -16572,7 +16578,7 @@ index a38f817..b0a880c 100644
      entry->mac = mac;
      entry->status = status;
      entry->extraSticky = extraSticky;
-@@ -558,77 +667,62 @@ void VU1Interpreter::applyFmacDestAcc(float *result, uint8_t dest)
+@@ -558,77 +673,62 @@ void VU1Interpreter::applyFmacDestAcc(float *result, uint8_t dest)
  
  void VU1Interpreter::queueFsset(uint16_t immediate)
  {
@@ -16676,7 +16682,7 @@ index a38f817..b0a880c 100644
      m_fdiv.value = value;
      m_fdiv.statusDi = statusDi & 0x30u;
  }
-@@ -637,12 +731,14 @@ void VU1Interpreter::queueP(float value, uint32_t latency)
+@@ -637,12 +737,14 @@ void VU1Interpreter::queueP(float value, uint32_t latency)
  {
      uint32_t ignoredFlags = 0u;
      value = normalizeResult(value, ignoredFlags);
@@ -16691,7 +16697,7 @@ index a38f817..b0a880c 100644
              entry.value = value;
              // EFU throughput is one cycle shorter than result visibility.
              m_efuResourceReady = m_cycle + (latency > 0u ? latency - 1u : 0u);
-@@ -654,200 +750,114 @@ void VU1Interpreter::queueP(float value, uint32_t latency)
+@@ -654,200 +756,114 @@ void VU1Interpreter::queueP(float value, uint32_t latency)
  
  void VU1Interpreter::queueStore(uint32_t address, const uint32_t words[4], uint8_t laneMask)
  {
@@ -16966,7 +16972,7 @@ index a38f817..b0a880c 100644
          m_xgkick.cycleCredit -= 2u;
          if (m_xgkick.copiedBytes > XgkickPipeline::kBufferSize - 16u)
          {
-@@ -857,11 +867,15 @@ void VU1Interpreter::progressXgkick()
+@@ -857,11 +873,15 @@ void VU1Interpreter::progressXgkick()
          }
  
          const uint32_t qwordOffset = m_xgkick.copiedBytes;
@@ -16987,7 +16993,7 @@ index a38f817..b0a880c 100644
          m_xgkick.copiedBytes += 16u;
  
          if (m_xgkick.currentTagEnd == 0u)
-@@ -914,12 +928,74 @@ void VU1Interpreter::progressXgkick()
+@@ -914,12 +934,74 @@ void VU1Interpreter::progressXgkick()
      }
  }
  
@@ -17063,7 +17069,7 @@ index a38f817..b0a880c 100644
          m_activeMemory->submitGifPacket(GifPathId::Path1, m_xgkick.packet.data(), m_xgkick.totalBytes);
      else if (m_activeGs)
          m_activeGs->processGIFPacket(m_xgkick.packet.data(), m_xgkick.totalBytes);
-@@ -938,58 +1014,104 @@ void VU1Interpreter::startXgkick(uint32_t qwordAddress)
+@@ -938,58 +1020,104 @@ void VU1Interpreter::startXgkick(uint32_t qwordAddress)
          if (trace && (++kicks % 200u) == 1u)
              std::fprintf(stderr, "[fk-vu1] xgkick #%llu addr=%x\n", (unsigned long long)kicks, qwordAddress);
      }
@@ -17192,7 +17198,7 @@ index a38f817..b0a880c 100644
  }
  
  uint64_t VU1Interpreter::calculatePairReadyCycle(const DecodedInstructionPair &decoded) const
-@@ -1054,6 +1176,8 @@ void VU1Interpreter::markPairWrites(const DecodedInstructionPair &decoded)
+@@ -1054,6 +1182,8 @@ void VU1Interpreter::markPairWrites(const DecodedInstructionPair &decoded)
              if ((lowerWrite.lanes & laneForComponent(component)) != 0u)
                  m_vfReady[lowerWrite.reg][component] = m_cycle + latency;
          }
@@ -17201,7 +17207,7 @@ index a38f817..b0a880c 100644
      }
  
      const VfAccess upperWrite = decoded.upperUsage.vfWrite;
-@@ -1067,18 +1191,25 @@ void VU1Interpreter::markPairWrites(const DecodedInstructionPair &decoded)
+@@ -1067,18 +1197,25 @@ void VU1Interpreter::markPairWrites(const DecodedInstructionPair &decoded)
              if ((upperWrite.lanes & laneForComponent(component)) != 0u)
                  m_vfReady[upperWrite.reg][component] = m_cycle + latency;
          }
@@ -17227,7 +17233,7 @@ index a38f817..b0a880c 100644
  }
  
  VU1Interpreter::InstructionUsage VU1Interpreter::decodeUpperUsage(uint32_t upper) const
-@@ -1442,12 +1573,12 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
+@@ -1442,12 +1579,12 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
      case 0x74:
      case 0x75:
      case 0x76:
@@ -17241,7 +17247,7 @@ index a38f817..b0a880c 100644
          if (m_unit == Unit::VU0)
          {
              usage.reserved = true;
-@@ -1461,7 +1592,7 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
+@@ -1461,7 +1598,7 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
              break;
          case 0x71:
          case 0x72:
@@ -17250,7 +17256,7 @@ index a38f817..b0a880c 100644
              usage.latency = 18u;
              break;
          case 0x73:
-@@ -1469,7 +1600,7 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
+@@ -1469,7 +1606,7 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
              break;
          case 0x74:
          case 0x75:
@@ -17259,7 +17265,7 @@ index a38f817..b0a880c 100644
              usage.latency = 54u;
              break;
          case 0x76:
-@@ -1477,10 +1608,10 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
+@@ -1477,10 +1614,10 @@ VU1Interpreter::InstructionUsage VU1Interpreter::decodeLowerUsage(uint32_t lower
          case 0x7A:
              usage.latency = 12u;
              break;
@@ -17272,7 +17278,7 @@ index a38f817..b0a880c 100644
              usage.latency = 44u;
              break;
          default:
-@@ -1626,10 +1757,95 @@ void VU1Interpreter::resume(uint8_t *vuCode, uint32_t codeSize,
+@@ -1626,10 +1763,95 @@ void VU1Interpreter::resume(uint8_t *vuCode, uint32_t codeSize,
      run(vuCode, codeSize, vuData, dataSize, gs, memory, maxCycles);
  }
  
@@ -17368,7 +17374,7 @@ index a38f817..b0a880c 100644
      m_activeVuData = vuData;
      m_activeVuDataSize = dataSize;
      m_activeGs = &gs;
-@@ -1639,12 +1855,64 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
+@@ -1639,12 +1861,64 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
      const bool useVuRounding = std::fesetround(FE_TOWARDZERO) == 0;
      const uint64_t budgetEnd = m_cycle + maxCycles;
      bool programEnded = false;
@@ -17434,7 +17440,7 @@ index a38f817..b0a880c 100644
          const DecodedInstructionPair decoded = getDecodedInstructionPairForPc(vuCode, codeSize, memory, m_state.pc);
          if (decoded.upperUsage.reserved || decoded.lowerUsage.reserved)
          {
-@@ -1652,6 +1920,9 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
+@@ -1652,6 +1926,9 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
              break;
          }
  
@@ -17444,7 +17450,7 @@ index a38f817..b0a880c 100644
          uint64_t readyCycle = calculatePairReadyCycle(decoded);
          while (readyCycle > m_cycle)
          {
-@@ -1661,6 +1932,8 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
+@@ -1661,6 +1938,8 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
                  break;
              }
              advanceTo(readyCycle);
@@ -17453,7 +17459,7 @@ index a38f817..b0a880c 100644
              readyCycle = calculatePairReadyCycle(decoded);
          }
          if (m_cycle >= budgetEnd)
-@@ -1730,44 +2003,31 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
+@@ -1730,44 +2009,31 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
  
          m_viBranchBackupValid = false;
  
@@ -17510,7 +17516,7 @@ index a38f817..b0a880c 100644
  
          markPairWrites(decoded);
          if (writtenVi != 0u && decoded.lowerUsage.delaysNextBranchRead)
-@@ -1841,4 +2101,180 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
+@@ -1841,4 +2107,180 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
      m_state.cycles = m_cycle;
      if (useVuRounding && previousRoundingMode != -1)
          std::fesetround(previousRoundingMode);

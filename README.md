@@ -84,6 +84,8 @@ En la Switch el runtime usa raylib sobre SDL2 + EGL/OpenGL de Mesa (nouveau). Lo
 | `FK_PROF` | `1` | Tiempos cada 100 vsyncs en el registro |
 | `FK_SWITCH_PRESENTAR` | — | `principal` = presentar desde el hilo principal (sistema antiguo) |
 | `FK_VU_RAPIDO` | `0` | `1` = microcódigo de VU traducido en **modo rápido**: sin la normalización de floats de la PS2 hecha a mano (los desnormales los pone a cero la FPU y el exponente 255 se sigue corrigiendo). ≈ 20 % menos instrucciones en la VU; solo cambia el resultado en casos límite de MADD/MSUB (ver `VU1AotMath` en `ps2_vu1_aot.h`). Con `FK_VU_AOT_CHECK` saldrán esas diferencias |
+| `FK_PERFIL_VU` | `0` | `1` = en cada informe de `FK_PROF`, los bloques traducidos de VU1/VU0 que más tiempo gastan (`[fk-perfil-vu]`: pc, ms/vsync, llamadas, ns por llamada) |
+| `FK_NUCLEOS` | `0,1,2,2` | Núcleo de cada hilo de trabajo: EE, VU1, GS y paquetes GIF. Su tiempo de CPU sale en `[fk-hilos]` |
 
 ## Estado actual
 

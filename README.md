@@ -23,6 +23,7 @@ Este repositorio **no contiene ningún archivo del juego**. Cada usuario debe ap
 | `runtime-patches/0003-*.patch` | Subida de texturas (`sceGsExecLoadImage` con el paquete real de la libgraph), doble búfer en modo de campos, presentación 4:3 sin parpadeo, `cvt.w.s`, **arreglos del recompilador** (macros de VU0 que acceden a su memoria, instrucciones MMI de intercambio/desplazamiento, `VRSQRT`/`VDIV`/`VCLIPw`), `UNPACK V4-5`, entrada por guion, trazas de depuración, la **traducción del microcódigo de VU0/VU1 a C++** (ver *Rendimiento*) y la **SPU2 emulada** con salida de sonido |
 | `build.sh` | Reconstruye todo desde cero en Linux |
 | `build-switch.sh` | Compila el `.nro` para Nintendo Switch (después de `build.sh`) y, si se le da la carpeta de la microSD, lo copia a `switch/freekstyle/` |
+| `ESTADO-DEL-PROYECTO.md` | Explicación general en lenguaje llano: qué es el port, cuánto código está traducido, qué se emula, cómo va en la Switch y qué falta |
 | `NOTAS-PORT.md` | Estado del trabajo, decisiones tomadas, lo probado y lo que falta (para retomar el proyecto) |
 | `tools/regen.sh` | Recompila el ELF tras cambiar `config.toml` y copia sólo los archivos que cambiaron |
 | `tools/prepare_game_dir.sh` | Copia la carpeta del disco con los nombres en MAYÚSCULAS y crea `SYSTEM.CNF` si falta |
@@ -73,7 +74,7 @@ Hace falta devkitPro con `switch-dev switch-sdl2 switch-mesa switch-glad switch-
 En la Switch el runtime usa raylib sobre SDL2 + EGL/OpenGL de Mesa (nouveau). Lo propio de la plataforma está en `ps2xRuntime/src/lib/fk_platform.cpp`:
 - registro en `switch/freekstyle/ultima-partida.log` (se confirma en la microSD cada medio segundo) y `fallo.txt` con registros y pila relativos al `.nro` si el programa se cae;
 - `opciones.txt` en la misma carpeta: una variable por línea (`FK_PROF=1`, `FK_VSYNC=1`...);
-- hilos con pila de 8 MB (`--wrap=pthread_create`), EE en el núcleo 0, VU1 en el 1, GS y paquetes GIF en el 2 (prioridad 0x3B, la única con reparto de turnos);
+- hilos con pila de 8 MB (`--wrap=pthread_create`), EE y paquetes GIF en el núcleo 0, VU1 en el 1, GS en el 2 (prioridad 0x3B, la única con reparto de turnos; si el sistema deja el núcleo 3, los paquetes GIF van allí);
 - CPU a 1785 MHz mientras el juego está abierto (`FK_CPU_MHZ=0` la deja a 1020);
 - un solo hilo usa OpenGL: el del GS dibuja y presenta en pantalla (Mesa nouveau no aguanta dos hilos con contextos a la vez); `FK_SWITCH_PRESENTAR=principal` vuelve al sistema anterior;
 - sonido por SDL2 (miniaudio no tiene salida para la Switch);
@@ -91,7 +92,7 @@ En la Switch el runtime usa raylib sobre SDL2 + EGL/OpenGL de Mesa (nouveau). Lo
 | `FK_VU_RAPIDO` | `0` | `1` = microcódigo de VU traducido en **modo rápido**: sin la normalización de floats de la PS2 hecha a mano (los desnormales los pone a cero la FPU y el exponente 255 se sigue corrigiendo). ≈ 20 % menos instrucciones en la VU; solo cambia el resultado en casos límite de MADD/MSUB (ver `VU1AotMath` en `ps2_vu1_aot.h`). Con `FK_VU_AOT_CHECK` saldrán esas diferencias |
 | `FK_PERFIL_VU` | `0` | `1` = en cada informe de `FK_PROF`, los bloques traducidos de VU1/VU0 que más tiempo gastan (`[fk-perfil-vu]`: pc, ms/vsync, llamadas, ns por llamada) |
 | `FK_PERFIL` | `1` en Switch | Perfil por muestreo de los hilos de trabajo: cada milisegundo se para un instante uno (EE, VU1, GS, GIF) y se apunta dónde está (pc, lr y los marcos de la pila). Cada 20 s se añade a `perfil.bin` en la carpeta del juego; `tools/perfil_switch.py perfil.bin ps2EntryRunner.elf` dice por ventana qué funciones gastan el tiempo (hace falta el `.elf` de la misma compilación). `0` lo apaga |
-| `FK_NUCLEOS` | `0,1,2,2` | Núcleo de cada hilo de trabajo: EE, VU1, GS y paquetes GIF. Su tiempo de CPU sale en `[fk-hilos]` |
+| `FK_NUCLEOS` | `0,1,2,0` | Núcleo de cada hilo de trabajo: EE, VU1, GS y paquetes GIF (el GIF va al 3 si el sistema lo deja). Su tiempo de CPU sale en `[fk-hilos]` |
 
 ## Estado actual
 

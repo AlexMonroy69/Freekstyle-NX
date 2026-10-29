@@ -3490,10 +3490,10 @@ index 67c8184..b16ca73 100644
      int32_t readBranchVi(uint8_t reg) const;
 diff --git a/ps2xRuntime/include/runtime/ps2_vu1_aot.h b/ps2xRuntime/include/runtime/ps2_vu1_aot.h
 new file mode 100644
-index 0000000..540a80b
+index 0000000..8362d61
 --- /dev/null
 +++ b/ps2xRuntime/include/runtime/ps2_vu1_aot.h
-@@ -0,0 +1,968 @@
+@@ -0,0 +1,1033 @@
 +#ifndef PS2_VU1_AOT_H
 +#define PS2_VU1_AOT_H
 +
@@ -3582,6 +3582,30 @@ index 0000000..540a80b
 +    // --- tuberías de banderas y de Q en línea (las rutas rápidas no pueden permitirse una llamada: con los
 +    // registros de la VU en registros de la CPU, cada llamada los guarda y los recupera de la pila) ---
 +    // Igual que commitReadyPipelines(): el caso frecuente (solo vencen banderas; Q y P después) aquí mismo.
++    // Banderas que vencen hasta 'limit' (el bucle interior de commitReadyPipelinesSlow)
++    __attribute__((always_inline)) static inline void commitFlagsUpTo(VU &I, uint64_t limit)
++    {
++        uint32_t status = I.m_state.status;
++        while (I.m_flagCount != 0u && I.m_flagPipeline[I.m_flagHead].readyCycle <= limit)
++        {
++            const auto &entry = I.m_flagPipeline[I.m_flagHead];
++            I.m_flagHead = (I.m_flagHead + 1u) & (VU::kMaxFlagEntries - 1u);
++            --I.m_flagCount;
++            if (entry.writesMac)
++                I.m_state.mac = entry.mac;
++            if (entry.writesStatus)
++            {
++                const uint32_t current = entry.status & 0xFu;
++                status = (status & 0xFF0u) | current | ((current | entry.extraSticky) << 6);
++            }
++            if (entry.writesSticky)
++                status = (status & 0x03Fu) | (entry.status & 0xFC0u);
++            if (entry.writesClip)
++                I.m_state.clip = entry.clip;
++        }
++        I.m_state.status = status;
++    }
++
 +    __attribute__((always_inline)) static inline void commitInline(VU &I)
 +    {
 +        if (__builtin_expect(I.m_cycle < I.m_nextCommitCycle, 1))
@@ -3592,8 +3616,31 @@ index 0000000..540a80b
 +                other = entry.readyCycle;
 +        if (__builtin_expect(other <= I.m_cycle, 0))
 +        {
-+            I.commitReadyPipelinesSlow();
-+            return;
++            // Caso frecuente: vence la división (Q) y nada de la EFU (P). Las mismas dos vueltas que haría
++            // commitReadyPipelinesSlow, aquí mismo: una llamada obliga a guardar en la pila y recuperar
++            // todos los registros de la VU que la ruta rápida lleva en registros de la CPU.
++            if (!I.m_fdiv.valid || I.m_fdiv.readyCycle != other)
++            {
++                I.commitReadyPipelinesSlow();
++                return;
++            }
++            uint64_t efuNext = ~0ull;
++            for (const auto &entry : I.m_efu)
++                if (entry.valid && entry.readyCycle < efuNext)
++                    efuNext = entry.readyCycle;
++            if (__builtin_expect(efuNext <= I.m_cycle, 0))
++            {
++                I.commitReadyPipelinesSlow();
++                return;
++            }
++            // Vuelta 1: banderas hasta el ciclo de Q, luego Q
++            commitFlagsUpTo(I, other);
++            I.m_state.q = I.m_fdiv.value;
++            const uint32_t currentDi = I.m_fdiv.statusDi & 0x30u;
++            I.m_state.status = (I.m_state.status & 0xFCFu) | currentDi | (currentDi << 6);
++            I.m_fdiv = {};
++            // Vuelta 2: lo siguiente es la EFU (o nada), después de m_cycle
++            other = efuNext;
 +        }
 +        // Primera vuelta de commitReadyPipelinesSlow con other > m_cycle (límite = m_cycle)
 +        uint32_t status = I.m_state.status;
@@ -4309,6 +4356,22 @@ index 0000000..540a80b
 +    {
 +        return (I.m_viBranchBackupValid && I.m_viBranchBackupReg == reg) ? I.m_viBranchBackupValue : local;
 +    }
++    // Lo mismo que mira catchUpXgkickForStore antes de hacer nada, aquí en línea: casi siempre la escritura
++    // cae fuera del trozo del paquete que falta por copiar y no hay que llamar (una llamada guarda y recupera
++    // de la pila los registros de la VU que la ruta rápida lleva en registros de la CPU)
++    __attribute__((always_inline)) static inline bool xgkickStoreNeedsCatchUp(VU &I, uint32_t addr)
++    {
++        if (I.m_xgkickCycle >= I.m_cycle)
++            return false;
++        if (I.m_xgkickPacketEnd != 0u)
++        {
++            const uint32_t mask = I.m_activeVuDataSize - 1u;
++            const uint32_t cursor = (I.m_xgkick.sourceAddress + I.m_xgkick.copiedBytes) & mask;
++            if (((addr - cursor) & mask) >= I.m_xgkickPacketEnd - I.m_xgkick.copiedBytes)
++                return false;
++        }
++        return true;
++    }
 +    // Escritura en la memoria de datos (como store, sin noteWrite: la ruta rápida lo apunta al salir). Si hay
 +    // un XGKICK en curso, se pone al día en el ciclo del par (cyc); deja I.m_cycle en ese ciclo.
 +    __attribute__((always_inline)) static inline void storeW(VU &I, uint8_t *data, uint32_t addr, const uint32_t *words, uint8_t laneMask, uint64_t cyc)
@@ -4316,7 +4379,8 @@ index 0000000..540a80b
 +        if (__builtin_expect(I.m_xgkick.active, 0))
 +        {
 +            I.m_cycle = cyc;
-+            I.catchUpXgkickForStore(addr);
++            if (xgkickStoreNeedsCatchUp(I, addr))
++                I.catchUpXgkickForStore(addr);
 +        }
 +        uint32_t *d = reinterpret_cast<uint32_t *>(data + addr);
 +        if (laneMask & 8u) d[0] = words[0];
@@ -4331,7 +4395,8 @@ index 0000000..540a80b
 +        if (__builtin_expect(I.m_xgkick.active, 0))
 +        {
 +            I.m_cycle = cyc;
-+            I.catchUpXgkickForStore(addr);
++            if (xgkickStoreNeedsCatchUp(I, addr))
++                I.catchUpXgkickForStore(addr);
 +        }
 +        if (laneMask == 15u)
 +        {

@@ -3490,10 +3490,10 @@ index 67c8184..b16ca73 100644
      int32_t readBranchVi(uint8_t reg) const;
 diff --git a/ps2xRuntime/include/runtime/ps2_vu1_aot.h b/ps2xRuntime/include/runtime/ps2_vu1_aot.h
 new file mode 100644
-index 0000000..dda9664
+index 0000000..540a80b
 --- /dev/null
 +++ b/ps2xRuntime/include/runtime/ps2_vu1_aot.h
-@@ -0,0 +1,948 @@
+@@ -0,0 +1,968 @@
 +#ifndef PS2_VU1_AOT_H
 +#define PS2_VU1_AOT_H
 +
@@ -4185,6 +4185,8 @@ index 0000000..dda9664
 +
 +};
 +
++extern uint64_t g_fkProfAotBlocks; // bloques del AOT ejecutados (columna aot= de [fk-prof])
++
 +struct VU1Aot : VU1AotMath<false>
 +{
 +    using VU = VU1Interpreter;
@@ -4206,6 +4208,17 @@ index 0000000..dda9664
 +        BlockFn fn;
 +    };
 +
++    // Región: bucle de bloques encadenados en una función (vu1aot_gen, emitRegion). Solo vale si todos
++    // sus bloques coinciden con el código cargado (los de la tabla son justo 'members').
++    static constexpr uint32_t kMaxRegionBlocks = 32;
++    struct Region
++    {
++        BlockFn fn;
++        uint32_t count;
++        uint32_t pcs[kMaxRegionBlocks];
++        BlockFn members[kMaxRegionBlocks];
++    };
++
 +    struct Module
 +    {
 +        const char *name;
@@ -4213,6 +4226,8 @@ index 0000000..dda9664
 +        const Block *blocks;
 +        uint32_t count;
 +        uint8_t rapido = 0; // 1: bloques del modo rápido (FK_VU_RAPIDO)
++        const Region *regions = nullptr;
++        uint32_t regionCount = 0;
 +    };
 +
 +    static void registerModule(const Module *module);
@@ -4283,6 +4298,11 @@ index 0000000..dda9664
 +    // resultado que la ruta normal, sin comprobaciones ni marcas por par. FK_VU_AOT_RUTA=0 la desactiva.
 +    static inline bool s_fastPath = true;
 +    static bool fastOn() { return s_fastPath; }
++    // Regiones (bucles de bloques encadenados): FK_VU_REGIONES=0 las apaga; el banco las cambia a mano
++    static inline bool s_regions = true;
++    static bool regionsOn() { return s_regions; }
++    static bool stopRequested(VU &I) { return I.m_stopRequested; }
++    static void countBlock() { ++g_fkProfAotBlocks; }
 +    static uint64_t lastWriteReady(VU &I) { return I.m_lastWriteReady; }
 +    static bool fdivReadyBy(VU &I, uint64_t c) { return !I.m_fdiv.valid || I.m_fdiv.readyCycle <= c; }
 +    static inline int32_t readBranchViV(VU &I, uint8_t reg, int32_t local)
@@ -6050,10 +6070,10 @@ index 0000000..b260221
 +}
 diff --git a/ps2xRuntime/src/lib/fk_banco.cpp b/ps2xRuntime/src/lib/fk_banco.cpp
 new file mode 100644
-index 0000000..78a5b32
+index 0000000..5843161
 --- /dev/null
 +++ b/ps2xRuntime/src/lib/fk_banco.cpp
-@@ -0,0 +1,285 @@
+@@ -0,0 +1,293 @@
 +// Banco de pruebas de VU1 en la propia máquina: FK_BANCO_VU=1 (en la Switch, una línea en opciones.txt).
 +// Al arrancar, antes del juego, reproduce las grabaciones de VU1 de la carpeta grabaciones/ (vu1NNNN.bin,
 +// las que se hacen en carrera con L3 + R3 + ZR) con cada variante del microcódigo traducido, dice cuánto
@@ -6241,6 +6261,7 @@ index 0000000..78a5b32
 +        GS &gs = *reinterpret_cast<GS *>(gsFalso);
 +        g_fkVuDropKicks = true;
 +        const bool rutaAntes = VU1Aot::s_fastPath;
++        const bool regionesAntes = VU1Aot::s_regions;
 +        for (const std::string &n : archivos)
 +        {
 +            Grabacion g;
@@ -6251,17 +6272,22 @@ index 0000000..78a5b32
 +            }
 +            std::memcpy(mem.getVU1Code(), g.code.data(), kData);
 +            std::fprintf(stderr, "[fk-banco] %s: %zu llamadas de VU1\n", n.c_str(), g.llamadas.size());
++            // 0: ruta rápida con regiones (bucles de bloques encadenados), 1: ruta rápida bloque a bloque,
++            // 2: ruta normal (la exacta con todos los tiempos, referencia)
 +            struct Variante
 +            {
 +                const char *nombre;
 +                bool ruta;
-+            } variantes[] = {{"ruta rápida", true}, {"ruta normal", false}};
-+            Resultado res[2];
-+            static uint64_t ticks[2][kPcs], calls[2][kPcs];
-+            uint64_t pasadaTicks[2] = {0, 0};
-+            for (int v = 0; v < 2; ++v)
++                bool regiones;
++            } variantes[] = {{"regiones", true, true}, {"ruta rápida", true, false}, {"ruta normal", false, false}};
++            constexpr int kVar = 3;
++            Resultado res[kVar];
++            static uint64_t ticks[kVar][kPcs], calls[kVar][kPcs];
++            uint64_t pasadaTicks[kVar] = {0, 0, 0};
++            for (int v = 0; v < kVar; ++v)
 +            {
 +                VU1Aot::s_fastPath = variantes[v].ruta;
++                VU1Aot::s_regions = variantes[v].regiones;
 +                const uint64_t hash = pasada(g, mem, gs, true).hash; // también calienta las cachés
 +                Resultado mejor;
 +                for (int rep = 0; rep < 5; ++rep)
@@ -6287,10 +6313,12 @@ index 0000000..78a5b32
 +                             variantes[v].nombre, mejor.ms, (unsigned long long)mejor.hash,
 +                             prof.ticks ? 100.0 * static_cast<double>(enBloques) / static_cast<double>(prof.ticks) : 0.0);
 +            }
-+            std::fprintf(stderr, "[fk-banco]   resultado %s; la ruta rápida tarda un %.1f %% %s\n",
-+                         res[0].hash == res[1].hash ? "IGUAL en las dos" : "DISTINTO (avisar)",
-+                         std::abs(1.0 - res[0].ms / (res[1].ms > 0.0 ? res[1].ms : 1.0)) * 100.0,
-+                         res[0].ms <= res[1].ms ? "menos" : "más");
++            auto comp = [&](int a, int b) {
++                return std::abs(1.0 - res[a].ms / (res[b].ms > 0.0 ? res[b].ms : 1.0)) * 100.0;
++            };
++            std::fprintf(stderr, "[fk-banco]   resultado %s; las regiones tardan un %.1f %% %s que la ruta rápida, y la ruta rápida un %.1f %% %s que la normal\n",
++                         res[0].hash == res[2].hash && res[1].hash == res[2].hash ? "IGUAL en las tres" : "DISTINTO (avisar)",
++                         comp(0, 1), res[0].ms <= res[1].ms ? "menos" : "más", comp(1, 2), res[1].ms <= res[2].ms ? "menos" : "más");
 +            // Bloques que más tiempo gastan (ruta normal), con lo que tarda cada llamada en las dos
 +            double freq = 19200000.0;
 +#if defined(__aarch64__)
@@ -6300,31 +6328,31 @@ index 0000000..78a5b32
 +                freq = static_cast<double>(f);
 +            }
 +#else
-+            freq = res[1].ms > 0.0 && pasadaTicks[1] ? static_cast<double>(pasadaTicks[1]) / (res[1].ms * 1e-3) : freq;
++            freq = res[2].ms > 0.0 && pasadaTicks[2] ? static_cast<double>(pasadaTicks[2]) / (res[2].ms * 1e-3) : freq;
 +#endif
 +            std::vector<uint32_t> orden;
 +            for (uint32_t i = 0; i < kPcs; ++i)
-+                if (ticks[1][i] || ticks[0][i])
++                if (ticks[2][i] || ticks[1][i] || ticks[0][i])
 +                    orden.push_back(i);
 +            std::sort(orden.begin(), orden.end(), [](uint32_t a, uint32_t b) { return ticks[1][a] > ticks[1][b]; });
-+            uint64_t total[2] = {0, 0};
++            uint64_t total[kVar] = {0, 0, 0};
 +            for (uint32_t i : orden)
-+            {
-+                total[0] += ticks[0][i];
-+                total[1] += ticks[1][i];
-+            }
++                for (int v = 0; v < kVar; ++v)
++                    total[v] += ticks[v][i];
 +            const double nsTick = 1e9 / freq;
-+            std::fprintf(stderr, "[fk-banco]   bloques: %.2f ms con ruta rápida, %.2f ms con la normal (con cronómetro)\n",
-+                         total[0] * nsTick / 1e6, total[1] * nsTick / 1e6);
++            std::fprintf(stderr, "[fk-banco]   bloques: %.2f ms con regiones, %.2f con ruta rápida, %.2f con la normal (con cronómetro; con regiones, "
++                                 "una región cuenta entera en el bloque por el que se entra)\n",
++                         total[0] * nsTick / 1e6, total[1] * nsTick / 1e6, total[2] * nsTick / 1e6);
 +            for (size_t k = 0; k < std::min<size_t>(orden.size(), 15u); ++k)
 +            {
 +                const uint32_t i = orden[k];
-+                std::fprintf(stderr, "[fk-banco]     pc=%04x %6llu llamadas: %6.0f ns/llamada rápida, %6.0f normal\n", i * 8u,
-+                             (unsigned long long)calls[1][i], calls[0][i] ? ticks[0][i] * nsTick / static_cast<double>(calls[0][i]) : 0.0,
-+                             calls[1][i] ? ticks[1][i] * nsTick / static_cast<double>(calls[1][i]) : 0.0);
++                auto per = [&](int v) { return calls[v][i] ? ticks[v][i] * nsTick / static_cast<double>(calls[v][i]) : 0.0; };
++                std::fprintf(stderr, "[fk-banco]     pc=%04x %6llu llamadas (ruta rápida): %6.0f ns/llamada rápida, %6.0f normal | con regiones %6llu llamadas, %.2f ms\n",
++                             i * 8u, (unsigned long long)calls[1][i], per(1), per(2), (unsigned long long)calls[0][i], ticks[0][i] * nsTick / 1e6);
 +            }
 +        }
 +        VU1Aot::s_fastPath = rutaAntes;
++        VU1Aot::s_regions = regionesAntes;
 +        g_fkVuDropKicks = false;
 +        std::fprintf(stderr, "[fk-banco] terminado (quita FK_BANCO_VU de opciones.txt para no repetirlo)\n");
 +    }
@@ -18487,7 +18515,7 @@ index 5f55d38..04b99f6 100644
                      else
                      {
 diff --git a/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp b/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp
-index a38f817..a9c7f71 100644
+index a38f817..8248cdf 100644
 --- a/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp
 +++ b/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp
 @@ -1,4 +1,5 @@
@@ -18885,36 +18913,45 @@ index a38f817..a9c7f71 100644
  void VU1Interpreter::queueStore(uint32_t address, const uint32_t words[4], uint8_t laneMask)
  {
 -    for (PendingStore &store : m_storePipeline)
--    {
++    // PATH1 copia de la memoria en los límites de ciclo: ponerlo al día antes de escribir.
++    catchUpXgkickForStore(address);
++    noteWrite(m_cycle + 1u);
++    if (m_activeVuData && address + 16u <= m_activeVuDataSize)
+     {
 -        if (!store.valid)
--        {
++        uint32_t oldWords[4];
++        std::memcpy(oldWords, m_activeVuData + address, sizeof(oldWords));
++        for (uint32_t component = 0; component < 4u; ++component)
+         {
 -            store.valid = true;
 -            store.readyCycle = m_cycle + 1u;
 -            store.address = address;
 -            store.laneMask = laneMask;
 -            std::copy(words, words + 4, store.words.begin());
 -            return;
--        }
--    }
++            if ((laneMask & laneForComponent(component)) != 0u)
++                oldWords[component] = words[component];
+         }
++        std::memcpy(m_activeVuData + address, oldWords, sizeof(oldWords));
+     }
 -    reportReservedInstruction(false, 0xFFFFFFFCu);
--}
--
+ }
+ 
 -void VU1Interpreter::queueVfWrite(uint8_t reg, uint8_t laneMask,
 -                                  const float value[4], uint32_t latency)
--{
++// Modelo perezoso: los registros VF/VI/ACC y las escrituras a memoria se aplican al emitir la
++// instrucción (todo lector espera a m_*Ready, así que ve el mismo valor que con la escritura
++// diferida). Solo MAC/STATUS/CLIP, Q y P se leen sin bloqueo; sus eventos se aplican aquí, en
++// orden cronológico, cuando alguien los va a leer o hace falta un hueco.
++void VU1Interpreter::commitReadyPipelines()
+ {
 -    if (reg == 0u || laneMask == 0u)
--        return;
++    if (m_cycle < m_nextCommitCycle)
+         return;
 -    for (PendingVfWrite &write : m_vfWritePipeline)
-+    // PATH1 copia de la memoria en los límites de ciclo: ponerlo al día antes de escribir.
-+    catchUpXgkickForStore(address);
-+    noteWrite(m_cycle + 1u);
-+    if (m_activeVuData && address + 16u <= m_activeVuDataSize)
-     {
+-    {
 -        if (!write.valid)
-+        uint32_t oldWords[4];
-+        std::memcpy(oldWords, m_activeVuData + address, sizeof(oldWords));
-+        for (uint32_t component = 0; component < 4u; ++component)
-         {
+-        {
 -            write = {};
 -            write.valid = true;
 -            write.readyCycle = m_cycle + latency;
@@ -18928,26 +18965,20 @@ index a38f817..a9c7f71 100644
 -                    m_vfLatestWrite[reg][component] = write.sequence;
 -            }
 -            return;
-+            if ((laneMask & laneForComponent(component)) != 0u)
-+                oldWords[component] = words[component];
-         }
-+        std::memcpy(m_activeVuData + address, oldWords, sizeof(oldWords));
-     }
+-        }
+-    }
 -    reportReservedInstruction(false, 0xFFFFFFF7u);
++    commitReadyPipelinesSlow();
  }
  
 -void VU1Interpreter::queueViWrite(uint8_t reg, int32_t value, uint32_t latency)
-+// Modelo perezoso: los registros VF/VI/ACC y las escrituras a memoria se aplican al emitir la
-+// instrucción (todo lector espera a m_*Ready, así que ve el mismo valor que con la escritura
-+// diferida). Solo MAC/STATUS/CLIP, Q y P se leen sin bloqueo; sus eventos se aplican aquí, en
-+// orden cronológico, cuando alguien los va a leer o hace falta un hueco.
-+void VU1Interpreter::commitReadyPipelines()
++void VU1Interpreter::commitReadyPipelinesSlow()
  {
 -    if (reg == 0u)
-+    if (m_cycle < m_nextCommitCycle)
-         return;
+-        return;
 -    for (PendingViWrite &write : m_viWritePipeline)
--    {
++    for (;;)
+     {
 -        if (!write.valid)
 -        {
 -            write = {};
@@ -18961,17 +18992,14 @@ index a38f817..a9c7f71 100644
 -        }
 -    }
 -    reportReservedInstruction(false, 0xFFFFFFF6u);
-+    commitReadyPipelinesSlow();
- }
- 
+-}
+-
 -void VU1Interpreter::queueAccWrite(uint8_t laneMask, const float value[4], uint32_t latency)
-+void VU1Interpreter::commitReadyPipelinesSlow()
- {
+-{
 -    if (laneMask == 0u)
 -        return;
 -    for (PendingAccWrite &write : m_accWritePipeline)
-+    for (;;)
-     {
+-    {
 -        if (!write.valid)
 +        // Próximo evento de Q/P; las banderas que vencen antes (o en el mismo ciclo) van primero.
 +        uint64_t other = m_fdiv.valid ? m_fdiv.readyCycle : ~0ull;
@@ -19020,9 +19048,15 @@ index a38f817..a9c7f71 100644
 -        {
 -            const uint32_t current = entry.status & 0xFu;
 -            m_state.status = (m_state.status & 0xFF0u) | current | ((current | entry.extraSticky) << 6);
--        }
++            if (entry.writesSticky)
++                status = (status & 0x03Fu) | (entry.status & 0xFC0u);
++            if (entry.writesClip)
++                m_state.clip = entry.clip;
+         }
 -        if (entry.writesSticky)
--        {
++        m_state.status = status;
++        if (other > m_cycle)
+         {
 -            m_state.status = (m_state.status & 0x03Fu) | (entry.status & 0xFC0u);
 -        }
 -        if (entry.writesClip)
@@ -19044,11 +19078,7 @@ index a38f817..a9c7f71 100644
 -        {
 -            m_state.p = entry.value;
 -            entry = {};
-+            if (entry.writesSticky)
-+                status = (status & 0x03Fu) | (entry.status & 0xFC0u);
-+            if (entry.writesClip)
-+                m_state.clip = entry.clip;
-         }
+-        }
 -    }
 -
 -    for (PendingStore &store : m_storePipeline)
@@ -19056,9 +19086,7 @@ index a38f817..a9c7f71 100644
 -        if (!store.valid || store.readyCycle > m_cycle)
 -            continue;
 -        if (m_activeVuData && store.address + 16u <= m_activeVuDataSize)
-+        m_state.status = status;
-+        if (other > m_cycle)
-         {
+-        {
 -            uint32_t oldWords[4]{};
 -            std::memcpy(oldWords, m_activeVuData + store.address, sizeof(oldWords));
 -            for (uint32_t component = 0; component < 4u; ++component)
@@ -19712,7 +19740,7 @@ index a38f817..a9c7f71 100644
  
          markPairWrites(decoded);
          if (writtenVi != 0u && decoded.lowerUsage.delaysNextBranchRead)
-@@ -1841,4 +2117,188 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
+@@ -1841,4 +2117,219 @@ void VU1Interpreter::run(uint8_t *vuCode, uint32_t codeSize,
      m_state.cycles = m_cycle;
      if (useVuRounding && previousRoundingMode != -1)
          std::fesetround(previousRoundingMode);
@@ -19799,9 +19827,40 @@ index a38f817..a9c7f71 100644
 +            ++matched;
 +        }
 +    }
++    // Regiones: solo si todos sus bloques son los que quedaron en la tabla (mismo código y misma variante)
++    static const bool regionsInit = [] {
++        const char *e = std::getenv("FK_VU_REGIONES");
++        VU1Aot::s_regions = !(e && e[0] == '0');
++        return true;
++    }();
++    (void)regionsInit;
++    uint32_t regions = 0;
++    for (uint32_t m = 0; m < VU1Aot::moduleCount(); ++m)
++    {
++        const VU1Aot::Module *mod = VU1Aot::module(m);
++        if (!mod || mod->unit != unit || (mod->rapido != 0) != rapido || !mod->regions)
++            continue;
++        for (uint32_t r = 0; r < mod->regionCount; ++r)
++        {
++            const VU1Aot::Region &reg = mod->regions[r];
++            if (!reg.fn || reg.count == 0u || reg.count > VU1Aot::kMaxRegionBlocks)
++                continue;
++            bool ok = true;
++            for (uint32_t k = 0; k < reg.count && ok; ++k)
++            {
++                const uint32_t index = reg.pcs[k] >> 3;
++                ok = index < m_aotTable.size() && m_aotTable[index] == reg.members[k];
++            }
++            if (!ok)
++                continue;
++            for (uint32_t k = 0; k < reg.count; ++k)
++                m_aotTable[reg.pcs[k] >> 3] = reg.fn;
++            ++regions;
++        }
++    }
 +    if (trace)
-+        std::fprintf(stderr, "[fk-vu-aot] VU%u generación %llu: %u/%u bloques válidos%s\n", unit,
-+                     (unsigned long long)generation, matched, total, rapido ? " (modo rápido)" : "");
++        std::fprintf(stderr, "[fk-vu-aot] VU%u generación %llu: %u/%u bloques válidos, %u regiones%s\n", unit,
++                     (unsigned long long)generation, matched, total, regions, rapido ? " (modo rápido)" : "");
 +    m_aotCode = vuCode;
 +    m_aotGeneration = generation;
 +    m_aotModulesSeen = VU1Aot::moduleCount();
@@ -20234,10 +20293,10 @@ HcmV?d00001
 
 diff --git a/ps2xRuntime/tools/vu1aot_gen.cpp b/ps2xRuntime/tools/vu1aot_gen.cpp
 new file mode 100644
-index 0000000..0924374
+index 0000000..60a8216
 --- /dev/null
 +++ b/ps2xRuntime/tools/vu1aot_gen.cpp
-@@ -0,0 +1,2033 @@
+@@ -0,0 +1,2295 @@
 +// vu1aot_gen: traduce imágenes de memoria de código de VU1 a bloques C++ (ver runtime/ps2_vu1_aot.h).
 +//
 +// Uso: vu1aot_gen salida.cpp [-e pc,pc,...] nombre=imagen.bin [nombre=imagen.bin ...]
@@ -21499,23 +21558,40 @@ index 0000000..0924374
 +        return true;
 +    }
 +
-+    std::string emitFastPath(const std::vector<const VU1Aot::PairInfo *> &ps, const std::vector<uint32_t> &pcs,
-+                             const std::vector<EmitState::PairRec> &recs, int end, uint32_t fallPc)
++    // Partes de la ruta rápida de un bloque: condición de entrada, registros que usa/escribe, cuerpo,
++    // marcas de salida y siguiente pc. emitFastPath las junta en el bloque; las regiones (bucles de
++    // bloques) las encadenan sin pasar por el despachador.
++    struct FastParts
 +    {
++        bool ok = false;
++        std::string cond;  // condición (sin el "if"), en función de c0
++        std::set<int> vf, vfW, vi, viW;
++        bool acc = false, accW = false;
++        bool hasTaken = false;
++        std::string body;  // cuerpo (usa los registros locales fN, iN, ac)
++        std::string marks; // marcas finales, noteWrite y setCycle
++        int end = 0;
++        uint32_t fallPc = 0, afterPc = 0;
++    };
++
++    FastParts emitFastParts(const std::vector<const VU1Aot::PairInfo *> &ps, const std::vector<uint32_t> &pcs,
++                            const std::vector<EmitState::PairRec> &recs, int end, uint32_t fallPc)
++    {
++        FastParts R;
 +        const size_t n = ps.size();
 +        if (n == 0u || recs.size() != n)
-+            return "";
++            return R;
 +        // ¿Se puede?
 +        for (size_t k = 0; k < n; ++k)
 +        {
 +            const VU1Aot::PairInfo &p = *ps[k];
 +            if (p.lowerPipeline == 7u || p.lowerPipeline == 4u || p.waitP)
-+                return "";
++                return R;
 +            const std::string &u = recs[k].upper;
 +            if (u.find("execUpper") != std::string::npos || (!u.empty() && upperNativeWriteReg(u, p.upper) == 0))
-+                return "";
++                return R;
 +            if (!p.iBit && !lowerIsNop(p) && !isBranch(p) && (emitLowerNative(p.lower).empty() || lowerNativeWritesVf0(p.lower)))
-+                return "";
++                return R;
 +        }
 +
 +        // Ciclos relativos de cada par y requisitos de entrada
@@ -21641,7 +21717,7 @@ index 0000000..0924374
 +            std::string ucode, utarget;
 +            bool uCycle = false;
 +            if (!fastUpper(rec.upper, U, static_cast<uint32_t>(k), ucode, utarget, uCycle))
-+                return "";
++                return R;
 +            std::string lcode;
 +            bool lCycle = false, lStore = false;
 +            if (!p.iBit && !lowerIsNop(p))
@@ -21649,7 +21725,7 @@ index 0000000..0924374
 +                if (isBranch(p))
 +                    lcode = emitBranchFast(p, pcs[k], !rec.backupMayBeValid, U);
 +                else if (!emitLowerFast(p.lower, U, cyc, lcode, lCycle, lStore))
-+                    return "";
++                    return R;
 +            }
 +            auto setCycle = [&]() {
 +                if (curSet != static_cast<int64_t>(s[k]))
@@ -21681,9 +21757,8 @@ index 0000000..0924374
 +                body << "            A::recordViWriteForBranch(I, " << rec.writtenVi << ", oldVi" << k << ");\n";
 +        }
 +
-+        std::ostringstream o;
-+        o << "    if (A::fastOn())\n    {\n        const uint64_t c0 = A::cycle(I);\n";
-+        o << "        if (c0 + " << last << "u < C.budgetEnd";
++        std::ostringstream c;
++        c << "c0 + " << last << "u < C.budgetEnd";
 +        uint32_t global = ~0u;
 +        for (const auto &[res, cyc] : extRead)
 +        {
@@ -21692,36 +21767,20 @@ index 0000000..0924374
 +                global = std::min(global, cyc);
 +                continue;
 +            }
-+            o << "\n            && ";
++            c << "\n            && ";
 +            if (res < 128)
-+                o << "VR[" << res / 4 << "][" << res % 4 << "]";
++                c << "VR[" << res / 4 << "][" << res % 4 << "]";
 +            else if (res < 144)
-+                o << "VIR[" << res - 128 << "]";
++                c << "VIR[" << res - 128 << "]";
 +            else
-+                o << "AR[" << res - 144 << "]";
-+            o << " <= c0 + " << cyc << "u";
++                c << "AR[" << res - 144 << "]";
++            c << " <= c0 + " << cyc << "u";
 +        }
 +        if (global != ~0u)
-+            o << "\n            && A::lastWriteReady(I) <= c0 + " << global << "u";
++            c << "\n            && A::lastWriteReady(I) <= c0 + " << global << "u";
 +        if (fdivExt >= 0)
-+            o << "\n            && A::fdivReadyBy(I, c0 + " << fdivExt << "u)";
-+        o << ")\n        {\n            using V = A::v4f;\n";
-+        for (int r : U.vf)
-+            o << "            V f" << r << " = A::ldv(S.vf[" << r << "]);\n";
-+        if (U.acc)
-+            o << "            V ac = A::ldv(S.acc);\n";
-+        for (int r : U.vi)
-+            o << "            int32_t i" << r << " = S.vi[" << r << "];\n";
-+        if (hasTaken)
-+            o << "            bool taken = false; uint32_t target = 0;\n";
-+        o << body.str();
-+        o << "            // salida: registros, marcas finales y ciclo\n";
-+        for (int r : U.vfW)
-+            o << "            A::stv(S.vf[" << r << "], f" << r << ");\n";
-+        if (U.accW)
-+            o << "            A::stv(S.acc, ac);\n";
-+        for (int r : U.viW)
-+            o << "            S.vi[" << r << "] = i" << r << ";\n";
++            c << "\n            && A::fdivReadyBy(I, c0 + " << fdivExt << "u)";
++        std::ostringstream o;
 +        for (const auto &[res, cyc] : finalMark)
 +        {
 +            o << "            ";
@@ -21752,6 +21811,51 @@ index 0000000..0924374
 +        if (anyNote)
 +            o << "            A::noteWrite(I, c0 + " << noteMax << "u);\n";
 +        o << "            A::setCycle(I, c0 + " << last + 1u << "u);\n";
++        R.ok = true;
++        R.cond = c.str();
++        R.vf = U.vf;
++        R.vfW = U.vfW;
++        R.vi = U.vi;
++        R.viW = U.viW;
++        R.acc = U.acc;
++        R.accW = U.accW;
++        R.hasTaken = hasTaken;
++        R.body = body.str();
++        R.marks = o.str();
++        R.end = end;
++        R.fallPc = fallPc;
++        R.afterPc = nextPc(pcs.back());
++        return R;
++    }
++
++    std::string emitFastPath(const std::vector<const VU1Aot::PairInfo *> &ps, const std::vector<uint32_t> &pcs,
++                             const std::vector<EmitState::PairRec> &recs, int end, uint32_t fallPc, FastParts *parts = nullptr)
++    {
++        FastParts P = emitFastParts(ps, pcs, recs, end, fallPc);
++        if (parts)
++            *parts = P;
++        if (!P.ok)
++            return "";
++        std::ostringstream o;
++        o << "    if (A::fastOn())\n    {\n        const uint64_t c0 = A::cycle(I);\n";
++        o << "        if (" << P.cond << ")\n        {\n            using V = A::v4f;\n";
++        for (int r : P.vf)
++            o << "            V f" << r << " = A::ldv(S.vf[" << r << "]);\n";
++        if (P.acc)
++            o << "            V ac = A::ldv(S.acc);\n";
++        for (int r : P.vi)
++            o << "            int32_t i" << r << " = S.vi[" << r << "];\n";
++        if (P.hasTaken)
++            o << "            bool taken = false; uint32_t target = 0;\n";
++        o << P.body;
++        o << "            // salida: registros, marcas finales y ciclo\n";
++        for (int r : P.vfW)
++            o << "            A::stv(S.vf[" << r << "], f" << r << ");\n";
++        if (P.accW)
++            o << "            A::stv(S.acc, ac);\n";
++        for (int r : P.viW)
++            o << "            S.vi[" << r << "] = i" << r << ";\n";
++        o << P.marks;
 +        if (end == 0)
 +            o << "            return 0x" << std::hex << fallPc << std::dec << "u;\n";
 +        else if (end == 1)
@@ -21759,6 +21863,175 @@ index 0000000..0924374
 +        else
 +            o << "            S.pc = 0x" << std::hex << nextPc(pcs.back()) << std::dec << "u;\n            return A::kEnd;\n";
 +        o << "        }\n    }\n";
++        return o.str();
++    }
++
++    // ---------------------------------------------------------------------------------------------
++    // Regiones: bucles de bloques con ruta rápida encadenados en una sola función. Cada bloque sigue
++    // comprobando su condición de entrada y escribiendo sus marcas (lo mismo que con el despachador);
++    // lo que se ahorra es volver al despachador y cargar/guardar los registros de la VU en cada bloque:
++    // aquí se cargan una vez al entrar y se guardan al salir. Si la condición de un bloque no se cumple,
++    // se guardan los registros y se llama a ese bloque normal (que hace su ruta normal).
++    struct GenBlock
++    {
++        uint32_t pc = 0;
++        std::string id;
++        FastParts parts;
++        std::vector<uint32_t> succ; // sucesores conocidos al traducir
++    };
++
++    // ¿Usa el cuerpo el estado de los registros directamente? (entonces no se puede encadenar: los
++    // registros van en variables locales durante toda la región)
++    bool regionSafe(const FastParts &P)
++    {
++        for (const std::string &b : {P.body, P.marks})
++            if (b.find("S.vf[") != std::string::npos || b.find("S.vi[") != std::string::npos || b.find("S.acc") != std::string::npos ||
++                b.find("return") != std::string::npos)
++                return false;
++        return true;
++    }
++
++    // Componentes fuertemente conexas (Tarjan) del grafo de bloques con ruta rápida; se quedan las que
++    // tienen un ciclo y como mucho 32 bloques
++    std::vector<std::vector<size_t>> findRegions(const std::vector<GenBlock> &gen)
++    {
++        std::map<uint32_t, size_t> at;
++        for (size_t i = 0; i < gen.size(); ++i)
++            if (regionSafe(gen[i].parts))
++                at[gen[i].pc] = i;
++        std::vector<int> index(gen.size(), -1), low(gen.size(), 0);
++        std::vector<char> onStack(gen.size(), 0);
++        std::vector<size_t> stack;
++        std::vector<std::vector<size_t>> out;
++        int counter = 0;
++        std::function<void(size_t)> visit = [&](size_t v) {
++            index[v] = low[v] = counter++;
++            stack.push_back(v);
++            onStack[v] = 1;
++            for (uint32_t spc : gen[v].succ)
++            {
++                auto it = at.find(spc);
++                if (it == at.end())
++                    continue;
++                const size_t w = it->second;
++                if (index[w] < 0)
++                {
++                    visit(w);
++                    low[v] = std::min(low[v], low[w]);
++                }
++                else if (onStack[w])
++                    low[v] = std::min(low[v], index[w]);
++            }
++            if (low[v] == index[v])
++            {
++                std::vector<size_t> comp;
++                for (;;)
++                {
++                    const size_t w = stack.back();
++                    stack.pop_back();
++                    onStack[w] = 0;
++                    comp.push_back(w);
++                    if (w == v)
++                        break;
++                }
++                bool cycle = comp.size() > 1u;
++                if (!cycle)
++                    for (uint32_t spc : gen[v].succ)
++                        cycle = cycle || spc == gen[v].pc;
++                if (cycle && comp.size() > 32u)
++                    std::fprintf(stderr, "región demasiado grande: %zu bloques desde %04x\n", comp.size(), gen[v].pc);
++                if (cycle && comp.size() <= 32u)
++                {
++                    std::sort(comp.begin(), comp.end(), [&](size_t a, size_t b) { return gen[a].pc < gen[b].pc; });
++                    out.push_back(comp);
++                }
++            }
++        };
++        for (const auto &[pc, i] : at)
++            if (index[i] < 0)
++                visit(i);
++        return out;
++    }
++
++    std::string emitRegion(const std::vector<GenBlock> &gen, const std::vector<size_t> &reg, std::string &fnName)
++    {
++        fnName = "reg_" + gen[reg[0]].id;
++        std::set<int> vf, vfW, vi, viW;
++        bool acc = false, accW = false;
++        for (size_t i : reg)
++        {
++            const FastParts &P = gen[i].parts;
++            vf.insert(P.vf.begin(), P.vf.end());
++            vfW.insert(P.vfW.begin(), P.vfW.end());
++            vi.insert(P.vi.begin(), P.vi.end());
++            viW.insert(P.viW.begin(), P.viW.end());
++            acc = acc || P.acc;
++            accW = accW || P.accW;
++        }
++        std::ostringstream store;
++        for (int r : vfW)
++            store << "A::stv(S.vf[" << r << "], f" << r << "); ";
++        if (accW)
++            store << "A::stv(S.acc, ac); ";
++        for (int r : viW)
++            store << "S.vi[" << r << "] = i" << r << "; ";
++        const std::string ST = store.str();
++        auto hex = [](uint32_t v) { char b[16]; std::snprintf(b, sizeof(b), "0x%xu", v); return std::string(b); };
++
++        std::ostringstream o;
++        o << "// Región: bloques";
++        for (size_t i : reg)
++            o << " " << gen[i].id;
++        o << "\nuint32_t " << fnName << "(VU1AotCtx &C)\n{\n";
++        o << "    VU1Interpreter &I = C.I;\n    VU1State &S = A::st(I);\n    auto &VR = A::vfReady(I);\n    auto &VIR = A::viReady(I);\n    auto &AR = A::accReady(I);\n";
++        o << "    (void)S; (void)VR; (void)VIR; (void)AR;\n";
++        o << "    const uint32_t pc0 = S.pc;\n";
++        o << "    if (!A::fastOn() || !A::regionsOn())\n    {\n        switch (pc0)\n        {\n";
++        for (size_t i : reg)
++            o << "        case " << hex(gen[i].pc) << ": return blk_" << gen[i].id << "(C);\n";
++        o << "        default: return blk_" << gen[reg[0]].id << "(C);\n        }\n    }\n";
++        o << "    using V = A::v4f;\n";
++        for (int r : vf)
++            o << "    V f" << r << " = A::ldv(S.vf[" << r << "]);\n";
++        if (acc)
++            o << "    V ac = A::ldv(S.acc);\n";
++        for (int r : vi)
++            o << "    int32_t i" << r << " = S.vi[" << r << "];\n";
++        o << "    uint32_t nx = 0;\n";
++        o << "    switch (pc0)\n    {\n";
++        for (size_t i : reg)
++            o << "    case " << hex(gen[i].pc) << ": goto L_" << std::hex << gen[i].pc << std::dec << ";\n";
++        o << "    default: " << ST << "return blk_" << gen[reg[0]].id << "(C);\n    }\n";
++        for (size_t i : reg)
++        {
++            const FastParts &P = gen[i].parts;
++            o << "L_" << std::hex << gen[i].pc << std::dec << ":\n    {\n";
++            // Como el despachador: el pc del estado es el del bloque que se ejecuta (lo usan los avisos
++            // del intérprete y el bloque normal si hay que volver a él)
++            o << "        S.pc = " << hex(gen[i].pc) << ";\n";
++            o << "        const uint64_t c0 = A::cycle(I);\n";
++            o << "        if (!(" << P.cond << "))\n        {\n            " << ST << "return blk_" << gen[i].id << "(C);\n        }\n";
++            if (P.hasTaken)
++                o << "            bool taken = false; uint32_t target = 0;\n";
++            o << P.body << P.marks;
++            if (P.end == 0)
++                o << "            nx = " << hex(P.fallPc) << ";\n";
++            else if (P.end == 1)
++                o << "            nx = taken ? target : " << hex(P.afterPc) << ";\n";
++            else
++                o << "            S.pc = " << hex(P.afterPc) << ";\n            " << ST << "return A::kEnd;\n";
++            o << "    }\n";
++            if (P.end != 2)
++                o << "    goto despacho;\n";
++        }
++        o << "despacho:\n";
++        o << "    if (A::cycle(I) >= C.budgetEnd || A::stopRequested(I))\n    {\n        " << ST << "return nx;\n    }\n";
++        o << "    A::countBlock();\n";
++        o << "    switch (nx)\n    {\n";
++        for (size_t i : reg)
++            o << "    case " << hex(gen[i].pc) << ": goto L_" << std::hex << gen[i].pc << std::dec << ";\n";
++        o << "    default: break;\n    }\n";
++        o << "    " << ST << "return nx;\n}\n\n";
 +        return o.str();
 +    }
 +
@@ -21981,6 +22254,10 @@ index 0000000..0924374
 +    const bool noFastPath = std::getenv("FK_VU_AOT_SIN_RUTA") && std::getenv("FK_VU_AOT_SIN_RUTA")[0] == '1';
 +    uint32_t fastBlocks = 0, fastPairs = 0;
 +    std::vector<std::string> tables[2];
++    std::vector<std::string> regionTables[2]; // regiones (bucles de bloques encadenados), ver emitRegion
++    uint32_t regionCount = 0, regionBlocks = 0;
++    // FK_VU_AOT_SIN_REGIONES=1: no generar regiones
++    const bool noRegions = std::getenv("FK_VU_AOT_SIN_REGIONES") && std::getenv("FK_VU_AOT_SIN_REGIONES")[0] == '1';
 +    uint32_t totalPairs = 0;
 +    // Banderas MAC/STATUS: solo se calculan en las FMAC cuyo resultado puede llegar a leerse.
 +    // Un FMAND/FMEQ/FMOR en el ciclo t ve la MAC de la última FMAC emitida en t-4 o antes; cada par
@@ -22182,6 +22459,7 @@ index 0000000..0924374
 +        }
 +
 +        uint32_t count = 0;
++        std::vector<GenBlock> gen; // bloques emitidos de esta imagen con ruta rápida (para las regiones)
 +        for (const Block &b : blocks)
 +        {
 +            const uint32_t pairs = static_cast<uint32_t>(b.pcs.size());
@@ -22223,12 +22501,29 @@ index 0000000..0924374
 +                std::vector<const VU1Aot::PairInfo *> ps;
 +                for (uint32_t pc : b.pcs)
 +                    ps.push_back(&get(pc));
-+                const std::string fast = emitFastPath(ps, b.pcs, st.recs, static_cast<int>(b.end), b.fallPc);
++                FastParts parts;
++                const std::string fast = emitFastPath(ps, b.pcs, st.recs, static_cast<int>(b.end), b.fallPc, &parts);
 +                if (!fast.empty())
 +                {
 +                    std::fputs(fast.c_str(), out);
 +                    ++fastBlocks;
 +                    fastPairs += pairs;
++                    GenBlock g;
++                    g.pc = b.pc;
++                    g.id = id;
++                    g.parts = parts;
++                    if (b.end == Block::Fallthrough)
++                        g.succ.push_back(b.fallPc);
++                    else if (b.end == Block::Branch)
++                    {
++                        g.succ.push_back(nextPc(b.pcs.back()));
++                        const uint32_t bpc = b.pcs[b.pcs.size() - 2u];
++                        const VU1Aot::PairInfo &bp = get(bpc);
++                        const uint32_t op = lowerOp(bp);
++                        if (op == 0x20 || op == 0x21 || (op >= 0x28 && op <= 0x2F))
++                            g.succ.push_back((bpc + 8u + static_cast<uint32_t>(imm11(bp.lower) * 8)) & kPcMask);
++                    }
++                    gen.push_back(std::move(g));
 +                }
 +            }
 +            std::fprintf(out, "    A::WriteNote wn(I);\n");
@@ -22253,6 +22548,26 @@ index 0000000..0924374
 +            totalPairs += pairs;
 +            ++count;
 +        }
++        if (!noFastPath && !noRegions)
++            for (const auto &reg : findRegions(gen))
++            {
++                std::string fnName;
++                std::fputs(emitRegion(gen, reg, fnName).c_str(), out);
++                std::string row = "    {" + fnName + ", " + std::to_string(reg.size()) + "u, {";
++                for (size_t k = 0; k < reg.size(); ++k)
++                {
++                    char b[32];
++                    std::snprintf(b, sizeof(b), "%s0x%xu", k ? ", " : "", gen[reg[k]].pc);
++                    row += b;
++                }
++                row += "}, {";
++                for (size_t k = 0; k < reg.size(); ++k)
++                    row += (k ? ", blk_" : "blk_") + gen[reg[k]].id;
++                row += "}},\n";
++                regionTables[unit].push_back(row);
++                ++regionCount;
++                regionBlocks += static_cast<uint32_t>(reg.size());
++            }
 +        std::fprintf(stderr, "%s (VU%u): %u bloques nuevos\n", img.name.c_str(), unit, count);
 +    }
 +    for (uint32_t unit = 0; unit < 2u; ++unit)
@@ -22262,12 +22577,18 @@ index 0000000..0924374
 +            std::fputs(row.c_str(), out);
 +        if (tables[unit].empty())
 +            std::fprintf(out, "    {0u, 0u, nullptr, nullptr},\n");
-+        std::fprintf(out, "};\nconst VU1Aot::Module module%u = {\"vu%u\", %uu, blocks%u, %zuu, FK_VU_AOT_RAPIDO};\n", unit, unit, unit, unit, tables[unit].size());
++        std::fprintf(out, "};\nconst VU1Aot::Region regions%u[] = {\n", unit);
++        for (const std::string &row : regionTables[unit])
++            std::fputs(row.c_str(), out);
++        if (regionTables[unit].empty())
++            std::fprintf(out, "    {nullptr, 0u, {}, {}},\n");
++        std::fprintf(out, "};\nconst VU1Aot::Module module%u = {\"vu%u\", %uu, blocks%u, %zuu, FK_VU_AOT_RAPIDO, regions%u, %zuu};\n", unit, unit, unit, unit, tables[unit].size(),
++                     unit, regionTables[unit].size());
 +    }
 +    std::fprintf(out, "struct Register { Register() { VU1Aot::registerModule(&module0); VU1Aot::registerModule(&module1); } } registerModules;\n");
 +    std::fprintf(out, "} // namespace\n");
 +    std::fclose(out);
-+    std::fprintf(stderr, "total: %zu bloques VU1, %zu bloques VU0, %u pares traducidos; ruta rápida en %u bloques (%u pares)\n",
-+                 tables[1].size(), tables[0].size(), totalPairs, fastBlocks, fastPairs);
++    std::fprintf(stderr, "total: %zu bloques VU1, %zu bloques VU0, %u pares traducidos; ruta rápida en %u bloques (%u pares); %u regiones (%u bloques)\n",
++                 tables[1].size(), tables[0].size(), totalPairs, fastBlocks, fastPairs, regionCount, regionBlocks);
 +    return 0;
 +}

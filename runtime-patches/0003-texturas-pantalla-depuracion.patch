@@ -2544,10 +2544,10 @@ index 0000000..f669656
 +}
 diff --git a/ps2xRuntime/include/runtime/fk_platform.h b/ps2xRuntime/include/runtime/fk_platform.h
 new file mode 100644
-index 0000000..4d99959
+index 0000000..51569e3
 --- /dev/null
 +++ b/ps2xRuntime/include/runtime/fk_platform.h
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,110 @@
 +#pragma once
 +// Pequeña capa de plataforma (PC / Nintendo Switch).
 +#include <atomic>
@@ -2651,6 +2651,7 @@ index 0000000..4d99959
 +    // Captura de pantalla propia (L3+R3 en la Switch): el hilo principal la pide y el que presenta la guarda
 +    void requestCapture();
 +    bool takeCaptureRequest();
++    bool captureRequested(); // sin consumir la petición
 +    // Guarda w x h píxeles RGBA (filas de "stride" píxeles) como BMP en capturas/ y dice dónde
 +    void saveCapture(const uint8_t *rgba, int w, int h, int stride);
 +
@@ -6434,10 +6435,10 @@ index 0000000..5843161
 +}
 diff --git a/ps2xRuntime/src/lib/fk_platform.cpp b/ps2xRuntime/src/lib/fk_platform.cpp
 new file mode 100644
-index 0000000..3ff938f
+index 0000000..758d944
 --- /dev/null
 +++ b/ps2xRuntime/src/lib/fk_platform.cpp
-@@ -0,0 +1,1114 @@
+@@ -0,0 +1,1115 @@
 +// Capa de plataforma: PC (casi nada) y Nintendo Switch (homebrew con libnx).
 +//
 +// En la Switch el runtime usa raylib sobre SDL2 con el OpenGL de Mesa. Lo que raylib no trae ahí:
@@ -6497,6 +6498,7 @@ index 0000000..3ff938f
 +    }
 +    void requestCapture() { g_captureReq.store(true); }
 +    bool takeCaptureRequest() { return g_captureReq.exchange(false); }
++    bool captureRequested() { return g_captureReq.load(); }
 +
 +    namespace
 +    {
@@ -10770,10 +10772,10 @@ index 5658928..3c12ef2 100644
      int x1 = static_cast<int>(v1.x) - (ctx.xyoffset.ofx >> 4);
 diff --git a/ps2xRuntime/src/lib/gs/gs_gpu_backend.cpp b/ps2xRuntime/src/lib/gs/gs_gpu_backend.cpp
 new file mode 100644
-index 0000000..4467303
+index 0000000..d7f7aff
 --- /dev/null
 +++ b/ps2xRuntime/src/lib/gs/gs_gpu_backend.cpp
-@@ -0,0 +1,3444 @@
+@@ -0,0 +1,3648 @@
 +// Dibujador del GS por OpenGL (FK_GS_GPU=1).
 +//
 +// Idea general
@@ -11372,6 +11374,7 @@ index 0000000..4467303
 +        {
 +            uint64_t prims = 0, draws = 0, downloads = 0, downloadPixels = 0, uploads = 0, uploadPixels = 0;
 +            uint64_t texDecodes = 0, texDecodeTexels = 0, palettes = 0, palettesReused = 0, palNs = 0, cpuPrims = 0, copies = 0, presents = 0;
++            uint64_t gpuPresents = 0; // cuadros presentados directamente desde la GPU (Switch)
 +            uint64_t ns = 0, submitNs = 0, flushNs = 0, decodeNs = 0, downloadNs = 0, prepNs = 0, prepares = 0;
 +            uint64_t texReadNs = 0, texUpNs = 0; // dentro de decodeNs: leer de la VRAM / subir a la GPU
 +            uint64_t vboNs = 0, uboNs = 0, drawNs = 0, copyNs = 0, stateNs = 0, lateReads = 0, texSame = 0;
@@ -11383,8 +11386,14 @@ index 0000000..4467303
 +        void reportSpike();
 +        // Switch: el cuadro presentado se dibuja aquí mismo en la pantalla (fkplat::directPresent)
 +        void presentToScreen(const PresentationFrame &f);
++        // Switch: el cuadro sale directamente del búfer de la GPU (sin descargarlo ni convertirlo en la CPU)
++        // cuando la configuración de pantalla es sencilla; false = usar el camino de la CPU
++        bool presentFromGpu(const GSPresentationRequest &request);
++        bool ensureScreenProg();
++        void drawToScreen(GLuint tex, int texW, int texH, int x, int y, int w, int h, bool linearTemp);
 +        GLuint m_screenProg = 0, m_screenVao = 0, m_screenTex = 0;
-+        GLint m_screenW = -1, m_screenH = -1;
++        bool m_lastPresentGpu = false; // el cuadro anterior salió de la GPU (la VRAM no tiene la pantalla al día)
++        GLint m_uX = -1, m_uY = -1, m_uW = -1, m_uH = -1, m_uTW = -1, m_uTH = -1;
 +        std::chrono::steady_clock::time_point m_statsT0 = std::chrono::steady_clock::now();
 +    };
 +
@@ -11939,6 +11948,7 @@ index 0000000..4467303
 +    fkplat::setGlStage("presentar");
 +    if (!ready())
 +        return m_cpu->Present(request);
++    bool gpuDone = false;
 +    {
 +        ProfScope prof(&m_stats.ns);
 +        flushBatch();
@@ -11946,13 +11956,31 @@ index 0000000..4467303
 +        // Lo pedido en la presentación anterior (ya listo en la GPU) pasa a la VRAM; lo de este
 +        // cuadro se pide ahora y se recogerá en la siguiente.
 +        completePending();
++        if (fkplat::directPresent() && !fkplat::captureRequested() && presentFromGpu(request))
++        {
++            ++m_stats.presents;
++            ++m_stats.gpuPresents;
++            gpuDone = true;
++        }
++    }
++    const bool afterGpu = m_lastPresentGpu;
++    m_lastPresentGpu = gpuDone;
++    if (gpuDone)
++    {
++        reportSpike();
++        reportStats();
++        return PresentationFrame{};
++    }
++    {
++        ProfScope prof(&m_stats.ns);
 +        auto bring = [&](uint64_t dispfb, uint64_t display) {
 +            const uint32_t fbp = static_cast<uint32_t>(dispfb & 0x1FFu);
 +            const uint32_t fbw = std::max<uint32_t>(1u, static_cast<uint32_t>((dispfb >> 9) & 0x3Fu));
 +            const uint32_t psm = static_cast<uint32_t>((dispfb >> 15) & 0x1Fu);
 +            const int ox = static_cast<int>((dispfb >> 32) & 0x7FFu), oy = static_cast<int>((dispfb >> 43) & 0x7FFu);
 +            const int dh = static_cast<int>((display >> 44) & 0x7FFu) + 1;
-+            makeVramCoherent(fbp << 5, fbw, psm, ox, oy, static_cast<int>(fbw) * 64 - 1, oy + std::min(dh, 1024) - 1, m_asyncPresent);
++            // Tras un cuadro sacado de la GPU no hay lectura pendiente de la que tirar: esta vez se espera
++            makeVramCoherent(fbp << 5, fbw, psm, ox, oy, static_cast<int>(fbw) * 64 - 1, oy + std::min(dh, 1024) - 1, m_asyncPresent && !afterGpu);
 +        };
 +        if (request.pmode & 1u)
 +            bring(request.dispfb1, request.display1);
@@ -11972,71 +12000,68 @@ index 0000000..4467303
 +    return f;
 +}
 +
-+void GSGpuBackend::presentToScreen(const PresentationFrame &f)
++bool GSGpuBackend::ensureScreenProg()
 +{
-+    fkplat::setGlStage("pantalla");
-+    constexpr int kTexW = 640, kTexH = 512; // como el cuadro de la CPU (filas de 640 píxeles)
-+    if (!m_screenProg)
++    if (m_screenProg)
++        return true;
++    static const char *vsSrc =
++        "#version 330 core\n"
++        "uniform int uX; uniform int uY; uniform int uW; uniform int uH; uniform int uTW; uniform int uTH;\n"
++        "out vec2 vUv;\n"
++        "void main() {\n"
++        "  vec2 p = vec2((gl_VertexID & 1) != 0 ? 1.0 : -1.0, (gl_VertexID & 2) != 0 ? 1.0 : -1.0);\n"
++        "  gl_Position = vec4(p, 0.5, 1.0);\n"
++        "  vec2 t = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);\n"
++        "  vUv = (vec2(float(uX), float(uY)) + t * vec2(float(uW), float(uH))) / vec2(float(uTW), float(uTH));\n"
++        "}\n";
++    static const char *fsSrc =
++        "#version 330 core\n"
++        "uniform sampler2D uTex;\n"
++        "in vec2 vUv;\n"
++        "layout(location = 0) out vec4 oColor;\n"
++        "void main() { oColor = vec4(texture(uTex, vUv).rgb, 1.0); }\n";
++    GLuint vs = compile(GL_VERTEX_SHADER, vsSrc), fs = compile(GL_FRAGMENT_SHADER, fsSrc);
++    if (!vs || !fs)
++        return false;
++    GLuint prog = glCreateProgram();
++    glAttachShader(prog, vs);
++    glAttachShader(prog, fs);
++    glLinkProgram(prog);
++    glDeleteShader(vs);
++    glDeleteShader(fs);
++    GLint linked = 0;
++    glGetProgramiv(prog, GL_LINK_STATUS, &linked);
++    if (!linked)
 +    {
-+        static const char *vsSrc =
-+            "#version 330 core\n"
-+            "uniform int uW; uniform int uH;\n"
-+            "out vec2 vUv;\n"
-+            "void main() {\n"
-+            "  vec2 p = vec2((gl_VertexID & 1) != 0 ? 1.0 : -1.0, (gl_VertexID & 2) != 0 ? 1.0 : -1.0);\n"
-+            "  gl_Position = vec4(p, 0.5, 1.0);\n"
-+            "  vUv = vec2((p.x * 0.5 + 0.5) * float(uW) / 640.0, (0.5 - p.y * 0.5) * float(uH) / 512.0);\n"
-+            "}\n";
-+        static const char *fsSrc =
-+            "#version 330 core\n"
-+            "uniform sampler2D uTex;\n"
-+            "in vec2 vUv;\n"
-+            "layout(location = 0) out vec4 oColor;\n"
-+            "void main() { oColor = vec4(texture(uTex, vUv).rgb, 1.0); }\n";
-+        GLuint vs = compile(GL_VERTEX_SHADER, vsSrc), fs = compile(GL_FRAGMENT_SHADER, fsSrc);
-+        if (!vs || !fs)
-+            return;
-+        GLuint prog = glCreateProgram();
-+        glAttachShader(prog, vs);
-+        glAttachShader(prog, fs);
-+        glLinkProgram(prog);
-+        glDeleteShader(vs);
-+        glDeleteShader(fs);
-+        GLint linked = 0;
-+        glGetProgramiv(prog, GL_LINK_STATUS, &linked);
-+        if (!linked)
-+        {
-+            std::fprintf(stderr, "[fk-gpu] no se pudo enlazar el shader de la pantalla\n");
-+            glDeleteProgram(prog);
-+            return;
-+        }
-+        m_screenProg = prog;
-+        m_screenW = glGetUniformLocation(prog, "uW");
-+        m_screenH = glGetUniformLocation(prog, "uH");
-+        glUseProgram(prog);
-+        glUniform1i(glGetUniformLocation(prog, "uTex"), 0);
-+        glGenVertexArrays(1, &m_screenVao);
-+        glGenTextures(1, &m_screenTex);
-+        glBindTexture(GL_TEXTURE_2D, m_screenTex);
-+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kTexW, kTexH, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++        std::fprintf(stderr, "[fk-gpu] no se pudo enlazar el shader de la pantalla\n");
++        glDeleteProgram(prog);
++        return false;
 +    }
-+    const int w = static_cast<int>(std::min<uint32_t>(f.width, kTexW));
-+    const int rows = static_cast<int>(std::min<size_t>(std::min<uint32_t>(f.height, kTexH), f.pixels.size() / (kTexW * 4u)));
-+    if (w <= 0 || rows <= 0)
-+        return;
-+    if (fkplat::takeCaptureRequest())
-+        fkplat::saveCapture(f.pixels.data(), w, rows, kTexW);
-+    glActiveTexture(GL_TEXTURE0);
++    m_screenProg = prog;
++    m_uX = glGetUniformLocation(prog, "uX");
++    m_uY = glGetUniformLocation(prog, "uY");
++    m_uW = glGetUniformLocation(prog, "uW");
++    m_uH = glGetUniformLocation(prog, "uH");
++    m_uTW = glGetUniformLocation(prog, "uTW");
++    m_uTH = glGetUniformLocation(prog, "uTH");
++    glUseProgram(prog);
++    glUniform1i(glGetUniformLocation(prog, "uTex"), 0);
++    glGenVertexArrays(1, &m_screenVao);
++    glGenTextures(1, &m_screenTex);
 +    glBindTexture(GL_TEXTURE_2D, m_screenTex);
-+    // Solo las columnas que se ven (las filas del cuadro son de 640 píxeles)
-+    glPixelStorei(GL_UNPACK_ROW_LENGTH, kTexW);
-+    texUpload(0, 0, w, rows, GL_RGBA, GL_UNSIGNED_BYTE, f.pixels.data(), static_cast<size_t>(kTexW) * rows * 4u);
-+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
++    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 640, 512, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++    return true;
++}
 +
++// Pinta en la pantalla el rectángulo (x, y, w, h) de la textura 'tex' (texW x texH), con la proporción
++// elegida (FK_ASPECT), y cambia de búfer. linearTemp: la textura es un búfer del GS (filtro NEAREST para
++// el dibujador): se pone LINEAR solo para esto y se deja como estaba.
++void GSGpuBackend::drawToScreen(GLuint tex, int texW, int texH, int x, int y, int w, int h, bool linearTemp)
++{
 +    int sw = 0, sh = 0;
 +    fkplat::screenSize(sw, sh);
 +    static const float targetAspect = [] {
@@ -12061,15 +12086,195 @@ index 0000000..4467303
 +        glClearBufferfv(GL_COLOR, 0, black);
 +    glViewport((sw - dw) / 2, (sh - dh) / 2, dw, dh);
 +    glUseProgram(m_screenProg);
-+    glUniform1i(m_screenW, w);
-+    glUniform1i(m_screenH, rows);
++    glUniform1i(m_uX, x);
++    glUniform1i(m_uY, y);
++    glUniform1i(m_uW, w);
++    glUniform1i(m_uH, h);
++    glUniform1i(m_uTW, texW);
++    glUniform1i(m_uTH, texH);
++    glActiveTexture(GL_TEXTURE0);
++    glBindTexture(GL_TEXTURE_2D, tex);
++    if (linearTemp)
++    {
++        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++    }
 +    glBindVertexArray(m_screenVao);
 +    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 +    glBindVertexArray(0);
++    if (linearTemp)
++    {
++        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
++        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
++    }
 +    fkplat::swapScreen();
 +    // (el siguiente dibujo vuelve a poner su FBO, programa, VAO, texturas y estado)
 +    m_curValid = false;
 +    m_snapValid = false;
++}
++
++void GSGpuBackend::presentToScreen(const PresentationFrame &f)
++{
++    fkplat::setGlStage("pantalla");
++    constexpr int kTexW = 640, kTexH = 512; // como el cuadro de la CPU (filas de 640 píxeles)
++    if (!ensureScreenProg())
++        return;
++    const int w = static_cast<int>(std::min<uint32_t>(f.width, kTexW));
++    const int rows = static_cast<int>(std::min<size_t>(std::min<uint32_t>(f.height, kTexH), f.pixels.size() / (kTexW * 4u)));
++    if (w <= 0 || rows <= 0)
++        return;
++    if (fkplat::takeCaptureRequest())
++        fkplat::saveCapture(f.pixels.data(), w, rows, kTexW);
++    glActiveTexture(GL_TEXTURE0);
++    glBindTexture(GL_TEXTURE_2D, m_screenTex);
++    // Solo las columnas que se ven (las filas del cuadro son de 640 píxeles)
++    glPixelStorei(GL_UNPACK_ROW_LENGTH, kTexW);
++    texUpload(0, 0, w, rows, GL_RGBA, GL_UNSIGNED_BYTE, f.pixels.data(), static_cast<size_t>(kTexW) * rows * 4u);
++    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
++    drawToScreen(m_screenTex, kTexW, kTexH, 0, 0, w, rows, false);
++}
++
++bool GSGpuBackend::presentFromGpu(const GSPresentationRequest &request)
++{
++    // FK_SWITCH_PANTALLA_GPU=0: siempre por la CPU (referencia). =comprobar: en uno de cada 30 cuadros, además
++    // de pintar desde la GPU, convierte el cuadro también por la CPU y compara los píxeles.
++    static const char *mode = std::getenv("FK_SWITCH_PANTALLA_GPU");
++    static const bool on = !(mode && mode[0] == '0');
++    static const bool check = mode && std::strcmp(mode, "comprobar") == 0;
++    if (!on)
++        return false;
++    // Lo mismo que decide GSCpuBackend::PresentFromLocalMemory, solo en los casos en que el resultado es
++    // exactamente un rectángulo de un búfer de 32/24 bits: un circuito, o los dos leyendo el mismo
++    // rectángulo del mismo búfer (la mezcla de una imagen consigo misma la deja igual). Lo demás (campos
++    // separados, dos imágenes distintas, 16 bits, páginas que no están en un búfer de la GPU) va por la CPU.
++    struct Disp
++    {
++        bool valid = false;
++        uint32_t fbp = 0, fbw = 0, psm = 0, ox = 0, oy = 0, w = 0, h = 0;
++    };
++    auto decode = [](uint64_t dispfb, uint64_t display, bool enabled) {
++        Disp d;
++        d.fbp = static_cast<uint32_t>(dispfb & 0x1FFu);
++        d.fbw = static_cast<uint32_t>((dispfb >> 9) & 0x3Fu);
++        d.psm = static_cast<uint32_t>((dispfb >> 15) & 0x1Fu);
++        d.ox = static_cast<uint32_t>((dispfb >> 32) & 0x7FFu);
++        d.oy = static_cast<uint32_t>((dispfb >> 43) & 0x7FFu);
++        const uint32_t dw = static_cast<uint32_t>((display >> 32) & 0x0FFFu);
++        const uint32_t dh = static_cast<uint32_t>((display >> 44) & 0x07FFu);
++        const uint32_t magh = static_cast<uint32_t>((display >> 23) & 0x0Fu);
++        d.valid = enabled && (d.fbw != 0u || dw != 0u || dh != 0u || magh != 0u);
++        d.w = (dw + 1u) / (magh + 1u);
++        d.h = dh + 1u;
++        if (d.w < 64u || d.h < 64u)
++        {
++            d.w = 640u;
++            d.h = 448u;
++        }
++        d.w = std::min<uint32_t>(d.w, 640u);
++        d.h = std::min<uint32_t>(d.h, 512u);
++        return d;
++    };
++    const Disp d1 = decode(request.dispfb1, request.display1, (request.pmode & 1u) != 0u);
++    const Disp d2 = decode(request.dispfb2, request.display2, (request.pmode & 2u) != 0u);
++    const bool interlaced = (request.smode2 & 1u) != 0u, frameMode = ((request.smode2 >> 1) & 1u) != 0u;
++    if (interlaced && !frameMode && ((request.display1 >> 44) & 0x7FFull) + 1ull > 288ull)
++        return false; // campos separados (applyFieldPresentation)
++    Disp src;
++    bool allowPreferred = false;
++    if (d1.valid && d2.valid)
++    {
++        if (d1.fbp != d2.fbp || d1.fbw != d2.fbw || d1.psm != d2.psm || d1.ox != d2.ox || d1.oy != d2.oy || d1.w != d2.w || d1.h != d2.h)
++            return false;
++        src = d1; // la mezcla no usa la fuente preferida
++    }
++    else if (d1.valid || d2.valid)
++    {
++        src = d1.valid ? d1 : d2;
++        allowPreferred = true;
++    }
++    else
++        return false;
++    uint32_t baseBlock = src.fbp << 5, fbw = src.fbw ? src.fbw : 10u, psm = src.psm, ox = src.ox, oy = src.oy;
++    bool preferred = false;
++    if (allowPreferred && request.hasPreferredSource && request.preferredDestFbp == src.fbp &&
++        (request.preferredSource.fbw != 0u || request.preferredSource.fbp != src.fbp))
++    {
++        // Como CopyFrameToHostRgba con frameBaseIsPages=false
++        baseBlock = request.preferredSource.fbp;
++        fbw = request.preferredSource.fbw ? request.preferredSource.fbw : 10u;
++        psm = request.preferredSource.psm;
++        ox = oy = 0u;
++        preferred = true;
++    }
++    if (psm != GS_PSM_CT32 && psm != GS_PSM_CT24)
++        return false;
++    if ((baseBlock & 31u) != 0u)
++        return false;
++    const uint32_t basePage = (baseBlock >> 5) % kVramPages;
++    // Todo el rectángulo en páginas de un mismo búfer de color de la GPU que empiece en esa página con ese ancho
++    Target *t = m_owner[basePage];
++    if (!t || isDepthFmt(t->fmt) || t->fmt != TF_C32 || t->page != basePage || t->bw != fbw || t->owned == 0)
++        return false;
++    const int x0 = static_cast<int>(ox), y0 = static_cast<int>(oy);
++    const int x1 = x0 + static_cast<int>(src.w) - 1, y1 = y0 + static_cast<int>(src.h) - 1;
++    if (x1 >= t->w || y1 >= t->rows)
++        return false;
++    bool all = true;
++    forEachPage(baseBlock, fbw, psm, x0, y0, x1, y1, [&](uint32_t p) {
++        if (m_owner[p] != t)
++            all = false;
++    });
++    if (!all)
++        return false;
++    // El búfer 0 sin nada dibujado: la CPU busca otro búfer si está todo negro; eso lo sigue haciendo ella
++    if (!preferred && src.fbp == 0u && !t->dirty)
++        return false;
++    if (!ensureScreenProg())
++        return false;
++    fkplat::setGlStage("pantalla (GPU)");
++    flushBatch();
++    static uint32_t checkTick = 0;
++    if (check && (checkTick++ % 30u) == 0u) // uno de cada 30 cuadros: se puede jugar mientras tanto
++    {
++        // La CPU, con la VRAM al día ahora mismo (descarga síncrona de lo que va a leer)
++        if (request.pmode & 1u)
++            makeVramCoherent(d1.fbp << 5, std::max<uint32_t>(1u, d1.fbw), d1.psm, static_cast<int>(d1.ox), static_cast<int>(d1.oy),
++                             static_cast<int>(d1.ox + d1.w) - 1, static_cast<int>(d1.oy + d1.h) - 1, false);
++        if (request.pmode & 2u)
++            makeVramCoherent(d2.fbp << 5, std::max<uint32_t>(1u, d2.fbw), d2.psm, static_cast<int>(d2.ox), static_cast<int>(d2.oy),
++                             static_cast<int>(d2.ox + d2.w) - 1, static_cast<int>(d2.oy + d2.h) - 1, false);
++        if (preferred)
++            makeVramCoherent(baseBlock, fbw, psm, 0, 0, static_cast<int>(src.w) - 1, static_cast<int>(src.h) - 1, false);
++        const PresentationFrame f = m_cpu->Present(request);
++        std::vector<uint8_t> gpu(static_cast<size_t>(src.w) * src.h * 4u);
++        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_readFbo);
++        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
++        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t->tex, 0);
++        glReadBuffer(GL_COLOR_ATTACHMENT0);
++        glReadPixels(x0, y0, static_cast<GLsizei>(src.w), static_cast<GLsizei>(src.h), GL_RGBA, GL_UNSIGNED_BYTE, gpu.data());
++        uint64_t diff = 0;
++        if (!f || f.width != src.w || f.height != src.h)
++            diff = ~0ull;
++        else
++            for (uint32_t y = 0; y < src.h; ++y)
++                for (uint32_t x = 0; x < src.w; ++x)
++                {
++                    const uint8_t *a = &gpu[(static_cast<size_t>(y) * src.w + x) * 4u];
++                    const uint8_t *b = &f.pixels[(static_cast<size_t>(y) * 640u + x) * 4u];
++                    diff += (a[0] != b[0] || a[1] != b[1] || a[2] != b[2]) ? 1u : 0u;
++                }
++        static uint64_t frames = 0, bad = 0;
++        ++frames;
++        bad += diff ? 1u : 0u;
++        if (diff && bad <= 20u)
++            std::fprintf(stderr, "[fk-pantalla] cuadro %llu DISTINTO: %s (fbp=%u %ux%u en %u,%u)\n", (unsigned long long)frames,
++                         diff == ~0ull ? "otro tamaño" : (std::to_string(diff) + " píxeles").c_str(), src.fbp, src.w, src.h, ox, oy);
++        if ((frames % 50u) == 0u)
++            std::fprintf(stderr, "[fk-pantalla] comprobados %llu cuadros sacados de la GPU: %llu distintos\n", (unsigned long long)frames,
++                         (unsigned long long)bad);
++    }
++    drawToScreen(t->tex, t->w, t->texH, x0, y0, static_cast<int>(src.w), static_cast<int>(src.h), true);
++    return true;
 +}
 +
 +bool GSGpuBackend::ClearFramebuffer(const GSContext &context, uint32_t rgba)
@@ -14205,9 +14410,10 @@ index 0000000..4467303
 +        return;
 +    const double per = m_stats.presents ? 1.0 / static_cast<double>(m_stats.presents) : 1.0;
 +    std::fprintf(stderr,
-+                 "[fk-gpu] por cuadro: prims=%.0f dibujos=%.0f copias=%.1f descargas=%.1f (%.0f px, %.1f z diferidas) subidas=%.1f (%.0f px) "
++                 "[fk-gpu] por cuadro: pantalla_gpu=%.0f%% prims=%.0f dibujos=%.0f copias=%.1f descargas=%.1f (%.0f px, %.1f z diferidas) subidas=%.1f (%.0f px) "
 +                 "texturas=%.1f (%.0f texels, %.1f iguales) paletas=%.1f (%.1f reutilizadas, %.2f ms) por_cpu=%.0f preparar=%.0f | gs %.1f ms (prims %.1f, de ellos dibujar %.1f, "
 +                 "decodificar %.1f [leer %.1f subir %.1f], descargar %.1f) | envío: vértices %.1f, uniformes %.1f, estado %.1f, dibujos %.1f, copias %.1f ms\n",
++                 m_stats.presents ? 100.0 * static_cast<double>(m_stats.gpuPresents) / static_cast<double>(m_stats.presents) : 0.0,
 +                 m_stats.prims * per, m_stats.draws * per, m_stats.copies * per, m_stats.downloads * per, m_stats.downloadPixels * per, m_stats.lateReads * per,
 +                 m_stats.uploads * per, m_stats.uploadPixels * per, m_stats.texDecodes * per, m_stats.texDecodeTexels * per, m_stats.texSame * per,
 +                 m_stats.palettes * per, m_stats.palettesReused * per, m_stats.palNs * per / 1e6, m_stats.cpuPrims * per, m_stats.prepares * per, (m_stats.ns + m_stats.submitNs) * per / 1e6, m_stats.submitNs * per / 1e6,

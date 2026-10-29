@@ -7,3 +7,4 @@ SLES_*
 FREEKDAT.PS2
 MODULES/
 SXDATA/
+__pycache__/

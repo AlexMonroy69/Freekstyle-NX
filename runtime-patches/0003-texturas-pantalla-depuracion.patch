@@ -9950,7 +9950,7 @@ index 0719d29..7f3d676 100644
              }
          }
 diff --git a/ps2xRuntime/src/lib/gs/gs_frontend.cpp b/ps2xRuntime/src/lib/gs/gs_frontend.cpp
-index 5658928..3c12ef2 100644
+index 5658928..d8ac40c 100644
 --- a/ps2xRuntime/src/lib/gs/gs_frontend.cpp
 +++ b/ps2xRuntime/src/lib/gs/gs_frontend.cpp
 @@ -1,5 +1,8 @@
@@ -10238,10 +10238,10 @@ index 5658928..3c12ef2 100644
 +    constexpr size_t kStage = 16u * 1024u;
 +    if (m_feStage.capacity() < kStage)
 +        m_feStage.reserve(kStage + 64u * 1024u);
-+    const size_t at = m_feStage.size();
-+    m_feStage.resize(at + 4u + sizeBytes);
-+    std::memcpy(m_feStage.data() + at, &sizeBytes, 4u);
-+    std::memcpy(m_feStage.data() + at + 4u, data, sizeBytes);
++    // insert copia directamente (resize ponía antes todo a cero para luego pisarlo)
++    const uint8_t *sz = reinterpret_cast<const uint8_t *>(&sizeBytes);
++    m_feStage.insert(m_feStage.end(), sz, sz + 4u);
++    m_feStage.insert(m_feStage.end(), data, data + sizeBytes);
 +    m_fePending.fetch_add(1, std::memory_order_acq_rel);
 +    if (m_feStage.size() >= kStage)
 +        feFlushStageLocked();

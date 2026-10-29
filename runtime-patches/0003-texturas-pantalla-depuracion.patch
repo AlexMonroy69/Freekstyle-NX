@@ -3265,10 +3265,35 @@ index edd0980..bc913c8 100644
      void cmdIdec(uint32_t cmd);
      void cmdBdec(uint32_t cmd);
 diff --git a/ps2xRuntime/include/runtime/ps2_memory.h b/ps2xRuntime/include/runtime/ps2_memory.h
-index a8c27df..f4f3b4c 100644
+index a8c27df..c78371d 100644
 --- a/ps2xRuntime/include/runtime/ps2_memory.h
 +++ b/ps2xRuntime/include/runtime/ps2_memory.h
-@@ -311,7 +311,7 @@ public:
+@@ -217,6 +217,24 @@ static_assert(alignof(GSRegisters) == alignof(uint64_t), "GSRegisters alignment
+ static_assert(std::atomic<uint64_t>::is_always_lock_free, "GS CSR atomic must be lock-free on all supported targets");
+ 
+ // PS2 VIF (VPU Interface) registers
++// Búfer de bytes que al crecer no pone a cero lo nuevo (las órdenes del VIF se escriben enteras justo
++// después: con std::vector<uint8_t> normal, resize lo llenaba de ceros antes)
++template <typename T>
++struct DefaultInitAllocator : std::allocator<T>
++{
++    template <typename U>
++    struct rebind
++    {
++        using other = DefaultInitAllocator<U>;
++    };
++    using std::allocator<T>::allocator;
++    template <typename U>
++    void construct(U *p) noexcept { ::new (static_cast<void *>(p)) U; }
++    template <typename U, typename... Args>
++    void construct(U *p, Args &&...args) { ::new (static_cast<void *>(p)) U(std::forward<Args>(args)...); }
++};
++using VifOpBuffer = std::vector<uint8_t, DefaultInitAllocator<uint8_t>>;
++
+ struct VIFRegisters
+ {
+     uint32_t stat;   // Status
+@@ -311,7 +329,7 @@ public:
      // EE timers advance from the scheduler's emulated EE-cycle clock. The
      // returned mask uses bits 0..3 for newly raised TIM0..TIM3 interrupts.
      uint32_t advanceEeTimers(uint64_t eeCycles) noexcept;
@@ -3277,16 +3302,23 @@ index a8c27df..f4f3b4c 100644
      void resetEeTimers() noexcept;
  
      using GifPacketCallback = std::function<void(const uint8_t *, uint32_t)>;
-@@ -345,7 +345,7 @@ public:
+@@ -344,8 +362,14 @@ public:
+     void processVIF0Data(const uint8_t *data, uint32_t sizeBytes);
      void processVIF1Data(uint32_t srcPhysAddr, uint32_t sizeBytes);
      void processVIF1Data(const uint8_t *data, uint32_t sizeBytes);
++    // VIF1 en dos pasos: decodeVIF1 sigue los VIFcodes (registros del VIF, UNPACK ya convertido, MPG,
++    // DIRECT, MSCAL...) y deja en 'ops' lo que hay que hacer con la memoria de VU1, la GIF y la VU1, en
++    // orden; applyVIF1Ops lo hace. processVIF1Data = los dos seguidos. Con el hilo de VU1, el EE
++    // decodifica al mandar la DMA y el hilo de VU1 solo aplica (así el UNPACK no le cuesta a él).
++    void decodeVIF1(const uint8_t *data, uint32_t sizeBytes, VifOpBuffer &ops);
++    void applyVIF1Ops(const uint8_t *ops, size_t sizeBytes);
      void processPendingTransfers();
 -    std::vector<uint32_t> consumeCompletedDmacCauses();
 +    void consumeCompletedDmacCauses(std::vector<uint32_t> &out);
  
      int pollDmaRegisters();
  
-@@ -377,8 +377,57 @@ public:
+@@ -377,8 +401,57 @@ public:
      std::atomic<uint64_t> m_vifWriteCount{0};
      std::atomic<uint64_t> m_vu0CodeGeneration{0};
      std::atomic<uint64_t> m_vu1CodeGeneration{0};
@@ -3346,7 +3378,7 @@ index a8c27df..f4f3b4c 100644
  
      // Registers
      GSRegisters gs_regs;
-@@ -450,6 +499,14 @@ public:
+@@ -450,6 +523,14 @@ public:
      };
  
      std::array<EeTimer, 4> m_eeTimers{};
@@ -16175,7 +16207,7 @@ index e7cf0c1..b8e77b4 100644
      }
  }
 diff --git a/ps2xRuntime/src/lib/ps2_memory.cpp b/ps2xRuntime/src/lib/ps2_memory.cpp
-index 2c4d0b2..81f0203 100644
+index 2c4d0b2..99648c6 100644
 --- a/ps2xRuntime/src/lib/ps2_memory.cpp
 +++ b/ps2xRuntime/src/lib/ps2_memory.cpp
 @@ -1,9 +1,11 @@
@@ -16190,7 +16222,7 @@ index 2c4d0b2..81f0203 100644
  #include <cstdlib>
  #include <cstdio>
  #include <cstring>
-@@ -12,6 +14,311 @@ static bool fkTraceIpu();
+@@ -12,6 +14,321 @@ static bool fkTraceIpu();
  #include <algorithm>
  #include <string>
  #include <vector>
@@ -16255,6 +16287,16 @@ index 2c4d0b2..81f0203 100644
 +            const bool enabled = !(e && e[0] == '0');
 +            std::fprintf(stderr, "[fk-vu] VIF1/VU1/GIF en %s\n", enabled ? "su propio hilo" : "el hilo del juego (FK_VU_THREAD=0)");
 +            return enabled;
++        }();
++        return on;
++    }
++
++    // FK_VIF_EN_EE=0: el VIF1 se decodifica en el hilo de VU1, como antes
++    bool fkVifDecodeOnPost()
++    {
++        static const bool on = [] {
++            const char *e = std::getenv("FK_VIF_EN_EE");
++            return !(e && e[0] == '0');
 +        }();
 +        return on;
 +    }
@@ -16502,7 +16544,7 @@ index 2c4d0b2..81f0203 100644
  
  namespace
  {
-@@ -249,6 +556,7 @@ PS2Memory::PS2Memory()
+@@ -249,6 +566,7 @@ PS2Memory::PS2Memory()
  
  PS2Memory::~PS2Memory()
  {
@@ -16510,7 +16552,7 @@ index 2c4d0b2..81f0203 100644
      if (m_rdram)
      {
          delete[] m_rdram;
-@@ -407,6 +715,9 @@ bool PS2Memory::initialize(size_t ramSize)
+@@ -407,6 +725,9 @@ bool PS2Memory::initialize(size_t ramSize)
  void PS2Memory::resetEeTimers() noexcept
  {
      m_eeTimers = {};
@@ -16520,7 +16562,7 @@ index 2c4d0b2..81f0203 100644
  }
  
  uint32_t PS2Memory::advanceEeTimers(uint64_t eeCycles) noexcept
-@@ -422,6 +733,27 @@ uint32_t PS2Memory::advanceEeTimers(uint64_t eeCycles) noexcept
+@@ -422,6 +743,27 @@ uint32_t PS2Memory::advanceEeTimers(uint64_t eeCycles) noexcept
      if (gifStatIt != m_ioRegisters.end())
          gifStatIt->second &= ~kGifFqcMask;
  
@@ -16548,7 +16590,7 @@ index 2c4d0b2..81f0203 100644
      uint32_t interruptMask = 0u;
      for (size_t index = 0; index < m_eeTimers.size(); ++index)
      {
-@@ -482,11 +814,37 @@ uint32_t PS2Memory::advanceEeTimers(uint64_t eeCycles) noexcept
+@@ -482,11 +824,37 @@ uint32_t PS2Memory::advanceEeTimers(uint64_t eeCycles) noexcept
              interruptMask |= 1u << index;
          }
      }
@@ -16587,7 +16629,7 @@ index 2c4d0b2..81f0203 100644
      uint64_t nearest = std::numeric_limits<uint64_t>::max();
      for (const EeTimer &timer : m_eeTimers)
      {
-@@ -565,9 +923,13 @@ const uint8_t *PS2Memory::mapVuMemory(uint32_t physAddr, uint32_t size, uint32_t
+@@ -565,9 +933,13 @@ const uint8_t *PS2Memory::mapVuMemory(uint32_t physAddr, uint32_t size, uint32_t
      }
      if (const uint8_t *ptr = mapRange(PS2_VU1_CODE_BASE, PS2_VU1_CODE_SIZE, m_vu1Code))
      {
@@ -16602,7 +16644,7 @@ index 2c4d0b2..81f0203 100644
  }
  
  uint32_t PS2Memory::translateAddress(uint32_t virtualAddress)
-@@ -978,6 +1340,9 @@ void PS2Memory::write32(uint32_t address, uint32_t value)
+@@ -978,6 +1350,9 @@ void PS2Memory::write32(uint32_t address, uint32_t value)
          }
          else if (uint64_t *reg = gsRegPtr(gs_regs, address))
          {
@@ -16612,7 +16654,7 @@ index 2c4d0b2..81f0203 100644
              uint64_t mask = 0xFFFFFFFFULL << (off * 8);
              uint64_t newVal = (*reg & ~mask) | ((uint64_t)value << (off * 8));
              static const bool trace = std::getenv("FK_TRACE_GS") != nullptr;
-@@ -1043,6 +1408,8 @@ void PS2Memory::write64(uint32_t address, uint64_t value)
+@@ -1043,6 +1418,8 @@ void PS2Memory::write64(uint32_t address, uint64_t value)
              static const bool trace = std::getenv("FK_TRACE_GS") != nullptr;
              if (trace && (regOff == 0u || regOff == 0x20u || regOff == 0x70u || regOff == 0x80u))
                  std::fprintf(stderr, "[fk-gs] write64 priv+%03x = %llx\n", regOff, (unsigned long long)value);
@@ -16621,12 +16663,20 @@ index 2c4d0b2..81f0203 100644
              *reg = value;
          }
          return;
-@@ -1110,6 +1477,12 @@ void PS2Memory::write128(uint32_t address, __m128i value)
+@@ -1110,6 +1487,20 @@ void PS2Memory::write128(uint32_t address, __m128i value)
      {
          alignas(16) uint8_t fifoData[16];
          _mm_storeu_si128(reinterpret_cast<__m128i *>(fifoData), value);
 +        if (fkGsPathAsync())
 +        {
++            if (fkVifDecodeOnPost())
++            {
++                VifOpBuffer ops;
++                decodeVIF1(fifoData, 16u, ops);
++                if (!ops.empty())
++                    fkGsPathPost([this, ops = std::move(ops)] { applyVIF1Ops(ops.data(), ops.size()); }, 16u);
++                return;
++            }
 +            std::vector<uint8_t> copy(fifoData, fifoData + 16);
 +            fkGsPathPost([this, copy = std::move(copy)] { processVIF1Data(copy.data(), 16u); }, 16u);
 +            return;
@@ -16634,7 +16684,7 @@ index 2c4d0b2..81f0203 100644
          processVIF1Data(fifoData, sizeof(fifoData));
          return;
      }
-@@ -1153,10 +1526,32 @@ void PS2Memory::write128(uint32_t address, __m128i value)
+@@ -1153,10 +1544,32 @@ void PS2Memory::write128(uint32_t address, __m128i value)
  
  bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
  {
@@ -16667,7 +16717,7 @@ index 2c4d0b2..81f0203 100644
          EeTimer &timer = m_eeTimers[timerIndex];
          switch (timerOffset)
          {
-@@ -1387,6 +1782,29 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
+@@ -1387,6 +1800,29 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
  
                  if (mode == 0 && qwc > 0)
                  {
@@ -16697,7 +16747,7 @@ index 2c4d0b2..81f0203 100644
                      enqueueTransfer(madr, qwc);
                  }
                  else if (mode == 1)
-@@ -1396,8 +1814,13 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
+@@ -1396,8 +1832,13 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                      uint32_t asr1 = m_ioRegisters[channelBase + 0x50];
                      uint32_t asp = (chcr >> 4) & 0x3u;
                      const bool tieEnabled = (chcr & (1u << 7)) != 0u;
@@ -16712,7 +16762,7 @@ index 2c4d0b2..81f0203 100644
  
                      auto appendData = [&](uint32_t srcAddr, uint32_t qwCount)
                      {
-@@ -1428,6 +1851,24 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
+@@ -1428,6 +1869,24 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                                  chunk = maxSz2 - src;
                              if (chunk == 0)
                                  break;
@@ -16737,7 +16787,7 @@ index 2c4d0b2..81f0203 100644
                              chainBuf.insert(chainBuf.end(), base2 + src, base2 + src + chunk);
                              bytes -= chunk;
                              src += chunk;
-@@ -1573,6 +2014,39 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
+@@ -1573,6 +2032,39 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                              break;
                      }
  
@@ -16777,7 +16827,7 @@ index 2c4d0b2..81f0203 100644
                      m_ioRegisters[channelBase + 0x30] = tagAddr;
                      m_ioRegisters[channelBase + 0x40] = asr0;
                      m_ioRegisters[channelBase + 0x50] = asr1;
-@@ -1580,6 +2054,8 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
+@@ -1580,6 +2072,8 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                      chcr = (chcr & 0x0000FFFFu) | (lastTagUpper << 16);
                      m_ioRegisters[channelBase + 0x00] = chcr;
  
@@ -16786,7 +16836,7 @@ index 2c4d0b2..81f0203 100644
                      if (!chainBuf.empty())
                      {
                          PendingTransfer pt;
-@@ -1636,6 +2112,37 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
+@@ -1636,6 +2130,37 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
      return false;
  }
  
@@ -16824,7 +16874,7 @@ index 2c4d0b2..81f0203 100644
  bool PS2Memory::tryProcessScratchpadDma(uint32_t channelBase, uint32_t chcr)
  {
      static constexpr uint32_t kSprFromChannel = 0x1000D000u;
-@@ -1666,14 +2173,12 @@ bool PS2Memory::tryProcessScratchpadDma(uint32_t channelBase, uint32_t chcr)
+@@ -1666,14 +2191,12 @@ bool PS2Memory::tryProcessScratchpadDma(uint32_t channelBase, uint32_t chcr)
          uint32_t asp = (chcr >> 4) & 3u;
          auto toScratch = [&](const uint8_t *src, uint32_t bytes)
          {
@@ -16841,7 +16891,7 @@ index 2c4d0b2..81f0203 100644
              sadr = (sadr + bytes) & (PS2_SCRATCHPAD_SIZE - 1u);
          };
          std::vector<uint8_t> buf;
-@@ -1916,6 +2421,54 @@ void PS2Memory::processPendingTransfers()
+@@ -1916,6 +2439,54 @@ void PS2Memory::processPendingTransfers()
          gifStat = (gifStat & ~kGifFqcMask) | (observedGifQwc << 24u);
      }
  
@@ -16896,7 +16946,7 @@ index 2c4d0b2..81f0203 100644
      for (size_t idx = 0; idx < m_pendingGifTransfers.size(); ++idx)
      {
          auto &p = m_pendingGifTransfers[idx];
-@@ -2039,6 +2592,36 @@ void PS2Memory::processPendingTransfers()
+@@ -2039,6 +2610,52 @@ void PS2Memory::processPendingTransfers()
      m_pendingVif0Transfers.clear();
  
      const bool hadVif1 = !m_pendingVif1Transfers.empty();
@@ -16914,8 +16964,22 @@ index 2c4d0b2..81f0203 100644
 +            bytes += b.size();
 +        for (const auto &b : asyncVif1)
 +            bytes += b.size();
-+        if (!asyncGif.empty() || !asyncVif1.empty())
-+        fkGsPathPost([this, gif = std::move(asyncGif), vif1 = std::move(asyncVif1)]
++        // El VIF1 se decodifica ya aquí (hilo del EE, en el orden en que se manda) y el hilo de VU1 solo
++        // aplica lo decodificado: así el UNPACK no le cuesta a él (FK_VIF_EN_EE=0: todo en el hilo de VU1)
++        const bool decodeHere = fkVifDecodeOnPost();
++        std::vector<VifOpBuffer> vifOps;
++        if (decodeHere)
++        {
++            vifOps.resize(asyncVif1.size());
++            for (size_t i = 0; i < asyncVif1.size(); ++i)
++            {
++                vifOps[i].reserve(asyncVif1[i].size() * 2u + 64u);
++                decodeVIF1(asyncVif1[i].data(), static_cast<uint32_t>(asyncVif1[i].size()), vifOps[i]);
++            }
++            asyncVif1.clear();
++        }
++        if (!asyncGif.empty() || !asyncVif1.empty() || !vifOps.empty())
++        fkGsPathPost([this, gif = std::move(asyncGif), vif1 = std::move(asyncVif1), vifOps = std::move(vifOps)]
 +                     {
 +                         for (const auto &b : gif)
 +                         {
@@ -16923,6 +16987,8 @@ index 2c4d0b2..81f0203 100644
 +                             m_gifCopyCount.fetch_add(1, std::memory_order_relaxed);
 +                             submitGifPacket(GifPathId::Path3, b.data(), static_cast<uint32_t>(b.size()), false);
 +                         }
++                         for (const auto &b : vifOps)
++                             applyVIF1Ops(b.data(), b.size());
 +                         for (const auto &b : vif1)
 +                             processVIF1Data(b.data(), static_cast<uint32_t>(b.size()));
 +                         if (m_gifArbiter)
@@ -16933,7 +16999,7 @@ index 2c4d0b2..81f0203 100644
      for (auto &p : m_pendingVif1Transfers)
      {
          if (!p.chainData.empty())
-@@ -2096,7 +2679,7 @@ void PS2Memory::processPendingTransfers()
+@@ -2096,7 +2713,7 @@ void PS2Memory::processPendingTransfers()
      }
      m_pendingVif1Transfers.clear();
  
@@ -16942,7 +17008,7 @@ index 2c4d0b2..81f0203 100644
          m_gifArbiter->drain();
  
      static constexpr uint32_t GIF_CHANNEL = 0x1000A000;
-@@ -2146,14 +2729,17 @@ void PS2Memory::queueCompletedDmacCause(uint32_t cause)
+@@ -2146,14 +2763,17 @@ void PS2Memory::queueCompletedDmacCause(uint32_t cause)
  {
      std::lock_guard<std::mutex> lock(m_completedDmacMutex);
      m_completedDmacCauses.push_back(cause);
@@ -16964,7 +17030,7 @@ index 2c4d0b2..81f0203 100644
  }
  
  void PS2Memory::flushMaskedPath3Packets(bool drainImmediately)
-@@ -2185,6 +2771,30 @@ void PS2Memory::submitGifPacket(GifPathId pathId, const uint8_t *data, uint32_t
+@@ -2185,6 +2805,30 @@ void PS2Memory::submitGifPacket(GifPathId pathId, const uint8_t *data, uint32_t
      if (!data || sizeBytes < 16)
          return;
  
@@ -16995,7 +17061,7 @@ index 2c4d0b2..81f0203 100644
      if (pathId == GifPathId::Path3)
      {
          if (m_path3Masked)
-@@ -2195,13 +2805,12 @@ void PS2Memory::submitGifPacket(GifPathId pathId, const uint8_t *data, uint32_t
+@@ -2195,13 +2839,12 @@ void PS2Memory::submitGifPacket(GifPathId pathId, const uint8_t *data, uint32_t
          flushMaskedPath3Packets(false);
      }
  
@@ -17012,7 +17078,7 @@ index 2c4d0b2..81f0203 100644
  }
  
  void PS2Memory::processGIFPacket(uint32_t srcPhysAddr, uint32_t qwCount)
-@@ -2517,10 +3126,13 @@ int PS2Memory::pollDmaRegisters()
+@@ -2517,10 +3160,13 @@ int PS2Memory::pollDmaRegisters()
  
  uint32_t PS2Memory::readIORegister(uint32_t address)
  {
@@ -17026,7 +17092,7 @@ index 2c4d0b2..81f0203 100644
          const EeTimer &timer = m_eeTimers[timerIndex];
          switch (timerOffset)
          {
-@@ -2773,8 +3385,7 @@ bool PS2Memory::copyGuestBytes(uint32_t address, uint8_t *dst, uint32_t size)
+@@ -2773,8 +3419,7 @@ bool PS2Memory::copyGuestBytes(uint32_t address, uint8_t *dst, uint32_t size)
      // Direcciones de DMA: bit 31 (SPR) = scratchpad; si no, RAM principal.
      if ((address & 0x80000000u) || (address & 0xF0000000u) == 0x70000000u)
      {
@@ -17036,7 +17102,7 @@ index 2c4d0b2..81f0203 100644
          return true;
      }
      const uint32_t phys = address & PS2_RAM_MASK;
-@@ -2788,8 +3399,7 @@ bool PS2Memory::storeGuestBytes(uint32_t address, const uint8_t *src, uint32_t s
+@@ -2788,8 +3433,7 @@ bool PS2Memory::storeGuestBytes(uint32_t address, const uint8_t *src, uint32_t s
  {
      if ((address & 0x80000000u) || (address & 0xF0000000u) == 0x70000000u)
      {
@@ -17046,7 +17112,7 @@ index 2c4d0b2..81f0203 100644
          return true;
      }
      const uint32_t phys = address & PS2_RAM_MASK;
-@@ -2843,8 +3453,16 @@ uint32_t PS2Memory::readIpuRegister(uint32_t address)
+@@ -2843,8 +3487,16 @@ uint32_t PS2Memory::readIpuRegister(uint32_t address)
  
  static bool fkTraceIpu()
  {
@@ -18507,15 +18573,22 @@ index 50464e8..901e6ac 100644
          }
      }
 diff --git a/ps2xRuntime/src/lib/ps2_vif1_interpreter.cpp b/ps2xRuntime/src/lib/ps2_vif1_interpreter.cpp
-index 5f55d38..04b99f6 100644
+index 5f55d38..557e915 100644
 --- a/ps2xRuntime/src/lib/ps2_vif1_interpreter.cpp
 +++ b/ps2xRuntime/src/lib/ps2_vif1_interpreter.cpp
-@@ -1,3 +1,4 @@
+@@ -1,8 +1,11 @@
 +#include <map>
  #include <cstdlib>
  #include <cstdio>
  // Based on Blackline Interactive implementation
-@@ -83,6 +84,179 @@ namespace
+ #include "runtime/ps2_memory.h"
+ #include <cstring>
++#include <optional>
++#include <algorithm>
+ 
+ enum VIFCmd : uint8_t
+ {
+@@ -83,6 +86,316 @@ namespace
      }
  }
  
@@ -18523,24 +18596,119 @@ index 5f55d38..04b99f6 100644
 +
 +namespace
 +{
++    // --- órdenes para applyVIF1Ops (ver decodeVIF1) ---
++    enum VifOp : uint8_t
++    {
++        kVifOpWrite = 1,   // u32 n; n x VifWrite: vectores de la memoria de datos de VU1 (campos con máscara)
++        kVifOpRaw = 2,     // u32 off, u32 len, bytes: copia tal cual en la memoria de datos
++        kVifOpMpg = 3,     // u32 dest, u32 len, bytes: microcódigo
++        kVifOpGif = 4,     // u8 directHl, u32 len, bytes: paquete GIF por PATH2
++        kVifOpMscal = 5,   // u32 pc, u32 top, u32 itop
++        kVifOpMscnt = 6,   // u32 top, u32 itop
++        kVifOpMskPath3 = 7, // u8 masked
++        kVifOpRun = 8,      // u32 vec, u32 n, n x 16 bytes: vectores seguidos (vuelve a 0 al pasar de 0x3FF)
++        kVifOpMaskedRun = 9 // u32 vec, u32 n, u32 wl, u8 m[4], n x 16 bytes: seguidos, campos por posición en el ciclo
++    };
++
++    // Abre una orden de vectores seguidos con máscara por posición en el ciclo y devuelve dónde van los datos
++    inline uint8_t *openMaskedRun(VifOpBuffer &o, uint32_t vec, uint32_t n, uint32_t wl, const uint8_t *m)
++    {
++        o.push_back(kVifOpMaskedRun);
++        const size_t at = o.size();
++        o.resize(at + 16u + static_cast<size_t>(n) * 16u);
++        std::memcpy(o.data() + at, &vec, 4);
++        std::memcpy(o.data() + at + 4u, &n, 4);
++        std::memcpy(o.data() + at + 8u, &wl, 4);
++        std::memcpy(o.data() + at + 12u, m, 4);
++        return o.data() + at + 16u;
++    }
++    struct VifWrite
++    {
++        uint16_t vec;
++        uint8_t mask;    // bit f = campo f (x = bit 0) se escribe con v[f]
++        uint8_t addMask; // bit f: al campo f se le suma v[f] (lo que había + ROW); los demás se quedan
++        uint32_t v[4];
++    };
++    static_assert(sizeof(VifWrite) == 20, "VifWrite");
++
++    inline void opPut(VifOpBuffer &o, const void *p, size_t n)
++    {
++        const uint8_t *b = static_cast<const uint8_t *>(p);
++        o.insert(o.end(), b, b + n);
++    }
++    inline void opU8(VifOpBuffer &o, uint8_t v) { o.push_back(v); }
++    inline void opU32(VifOpBuffer &o, uint32_t v) { opPut(o, &v, 4); }
++
++    // Grupo de escrituras: cabecera + hasta 'cap' entradas reservadas de una vez (escribirlas una a una
++    // con insert costaba más que el propio UNPACK); al cerrar se deja el tamaño justo. close/open para
++    // meter otra orden en medio.
++    struct WriteGroup
++    {
++        VifOpBuffer &o;
++        size_t countAt = 0;
++        uint32_t n = 0, cap = 0;
++        bool isOpen = false;
++        WriteGroup(VifOpBuffer &ops, uint32_t maxEntries) : o(ops) { open(maxEntries); }
++        void open(uint32_t maxEntries)
++        {
++            o.push_back(kVifOpWrite);
++            countAt = o.size();
++            n = 0;
++            cap = maxEntries;
++            o.resize(countAt + 4u + static_cast<size_t>(cap) * sizeof(VifWrite));
++            isOpen = true;
++        }
++        void close()
++        {
++            if (!isOpen)
++                return;
++            isOpen = false;
++            if (n == 0u)
++                o.resize(countAt - 1u); // sin escrituras: fuera la cabecera
++            else
++            {
++                std::memcpy(o.data() + countAt, &n, 4);
++                o.resize(countAt + 4u + static_cast<size_t>(n) * sizeof(VifWrite));
++            }
++        }
++        void add(uint32_t vec, uint8_t mask, const uint32_t *v, uint8_t addMask = 0u)
++        {
++            if (mask == 0u && addMask == 0u)
++                return;
++            if (n == cap)
++            {
++                // (no debería pasar: cap es el número de vectores del UNPACK)
++                const size_t used = countAt + 4u + static_cast<size_t>(n) * sizeof(VifWrite);
++                cap = cap * 2u + 16u;
++                o.resize(countAt + 4u + static_cast<size_t>(cap) * sizeof(VifWrite));
++                (void)used;
++            }
++            VifWrite w{static_cast<uint16_t>(vec), mask, addMask, {v[0], v[1], v[2], v[3]}};
++            std::memcpy(o.data() + countAt + 4u + static_cast<size_t>(n) * sizeof(VifWrite), &w, sizeof(w));
++            ++n;
++        }
++        ~WriteGroup() { close(); }
++    };
++
 +    // UNPACK sin máscara, modo 0 (sin sumar ROW) y CL >= WL: el caso normal. Hace lo mismo que el
-+    // bucle general de processVIF1Data, pero sin decidir el formato en cada vector.
++    // bucle general de decodeVIF1, pero sin decidir el formato en cada vector.
 +    template <uint32_t VL, uint32_t VN>
-+    void unpackPlain(uint8_t *vuData, const uint8_t *src, uint32_t count, uint32_t vuAddr, uint32_t cl, uint32_t wl, bool zeroExtend)
++    void unpackPlain(VifOpBuffer &ops, const uint8_t *src, uint32_t count, uint32_t vuAddr, uint32_t cl, uint32_t wl, bool zeroExtend)
 +    {
 +        constexpr uint32_t comps = VN + 1u;
 +        constexpr uint32_t bytes = (VL == 3u) ? 2u : comps * (VL == 0u ? 4u : VL == 1u ? 2u : 1u);
 +        if (VL == 0u && VN == 3u && cl == wl && vuAddr + count <= 0x400u)
 +        {
-+            std::memcpy(vuData + vuAddr * 16u, src, count * 16u);
++            opU8(ops, kVifOpRaw);
++            opU32(ops, vuAddr * 16u);
++            opU32(ops, count * 16u);
++            opPut(ops, src, count * 16u);
 +            return;
 +        }
-+        for (uint32_t i = 0; i < count; ++i)
-+        {
-+            const uint32_t destVec = (cl == wl) ? ((vuAddr + i) & 0x3FFu) : ((vuAddr + (i / wl) * cl + (i % wl)) & 0x3FFu);
-+            uint8_t *dst = vuData + destVec * 16u;
++        // Con menos de 4 componentes (y sin repetir una sola) los campos sin dato se quedan como estaban
++        constexpr uint8_t mask = (VL == 3u || comps == 1u) ? 0xFu : static_cast<uint8_t>((1u << comps) - 1u);
++        auto convert = [&](uint32_t i, uint32_t *v) {
 +            const uint8_t *sv = src + i * bytes;
-+            uint32_t v[4];
 +            if constexpr (VL == 3u)
 +            {
 +                uint16_t packed;
@@ -18569,14 +18737,46 @@ index 5f55d38..04b99f6 100644
 +                if constexpr (comps == 1u)
 +                    v[0] = v[1] = v[2] = v[3] = in[0];
 +                else
-+                {
-+                    if constexpr (comps < 4u)
-+                        std::memcpy(v, dst, 16);
 +                    for (uint32_t c = 0; c < comps; ++c)
 +                        v[c] = in[c];
-+                }
 +            }
-+            std::memcpy(dst, v, 16);
++        };
++        if (mask == 0xFu && cl == wl)
++        {
++            // Vectores completos y seguidos: una sola orden que se aplica con memcpy
++            ops.push_back(kVifOpRun);
++            const size_t at = ops.size();
++            ops.resize(at + 8u + static_cast<size_t>(count) * 16u);
++            std::memcpy(ops.data() + at, &vuAddr, 4);
++            std::memcpy(ops.data() + at + 4u, &count, 4);
++            uint8_t *dst = ops.data() + at + 8u;
++            for (uint32_t i = 0; i < count; ++i)
++            {
++                uint32_t v[4] = {0u, 0u, 0u, 0u};
++                convert(i, v);
++                std::memcpy(dst + static_cast<size_t>(i) * 16u, v, 16);
++            }
++            return;
++        }
++        if (cl == wl)
++        {
++            const uint8_t m[4] = {mask, mask, mask, mask};
++            uint8_t *dst = openMaskedRun(ops, vuAddr, count, wl, m);
++            for (uint32_t i = 0; i < count; ++i)
++            {
++                uint32_t v[4] = {0u, 0u, 0u, 0u};
++                convert(i, v);
++                std::memcpy(dst + static_cast<size_t>(i) * 16u, v, 16);
++            }
++            return;
++        }
++        WriteGroup g(ops, count);
++        for (uint32_t i = 0; i < count; ++i)
++        {
++            const uint32_t destVec = (vuAddr + (i / wl) * cl + (i % wl)) & 0x3FFu;
++            uint32_t v[4] = {0u, 0u, 0u, 0u};
++            convert(i, v);
++            g.add(destVec, mask, v);
 +        }
 +    }
 +
@@ -18585,10 +18785,9 @@ index 5f55d38..04b99f6 100644
 +    // cada una se calcula antes qué campos toman el dato, cuáles se quedan como estaban y el valor fijo
 +    // (ROW o COL) de los demás, y cada vector es un "y"/"o" de cuatro palabras.
 +    template <uint32_t VL, uint32_t VN>
-+    void unpackMasked(uint8_t *vuData, const uint8_t *src, uint32_t count, uint32_t vuAddr, uint32_t cl, uint32_t wl, bool zeroExtend,
++    void unpackMasked(VifOpBuffer &ops, const uint8_t *src, uint32_t count, uint32_t vuAddr, uint32_t cl, uint32_t wl, bool zeroExtend,
 +                      uint32_t mask, const uint32_t *row, const uint32_t *col)
 +    {
-+        // Vectores de 4 palabras (NEON en ARM): cada elemento es un "y"/"o" de 16 bytes
 +        typedef uint32_t v4u __attribute__((vector_size(16)));
 +        constexpr uint32_t comps = VN + 1u;
 +        constexpr uint32_t bytes = (VL == 3u) ? 2u : comps * (VL == 0u ? 4u : VL == 1u ? 2u : 1u);
@@ -18596,29 +18795,33 @@ index 5f55d38..04b99f6 100644
 +        // traen dato se quedan como estaban
 +        constexpr bool hasLane[4] = {true, VL == 3u || comps == 1u || comps > 1u, VL == 3u || comps == 1u || comps > 2u,
 +                                     VL == 3u || comps == 1u || comps > 3u};
-+        v4u selData[4], selOld[4], fixed[4];
++        v4u selData[4], fixed[4];
++        uint8_t writeMask[4];
 +        for (uint32_t p = 0; p < 4u; ++p)
 +        {
 +            const uint32_t m = mask >> (p * 8u);
++            writeMask[p] = 0u;
 +            for (uint32_t f = 0; f < 4u; ++f)
 +            {
 +                const uint32_t spec = (m >> (f * 2u)) & 3u;
 +                const bool data = spec == 0u && hasLane[f];
 +                const bool keep = spec == 3u || (spec == 0u && !hasLane[f]);
 +                selData[p][f] = data ? ~0u : 0u;
-+                selOld[p][f] = keep ? ~0u : 0u;
 +                fixed[p][f] = spec == 1u ? row[f] : spec == 2u ? col[p] : 0u;
++                if (!keep)
++                    writeMask[p] |= static_cast<uint8_t>(1u << f);
 +            }
 +        }
-+        // Posición dentro del ciclo CL/WL llevada a mano (antes: una división y un módulo por elemento)
++        uint8_t *runDst = cl == wl ? openMaskedRun(ops, vuAddr, count, wl, writeMask) : nullptr;
++        std::optional<WriteGroup> g;
++        if (!runDst)
++            g.emplace(ops, count);
 +        uint32_t cyclePos = 0, cycleBase = 0;
 +        for (uint32_t i = 0; i < count; ++i)
 +        {
 +            const uint32_t destVec = (cl == wl) ? ((vuAddr + i) & 0x3FFu) : ((vuAddr + cycleBase + cyclePos) & 0x3FFu);
-+            uint8_t *dst = vuData + destVec * 16u;
 +            const uint8_t *sv = src + i * bytes;
-+            v4u old, v = {0u, 0u, 0u, 0u};
-+            std::memcpy(&old, dst, 16);
++            v4u v = {0u, 0u, 0u, 0u};
 +            if constexpr (VL == 3u)
 +            {
 +                uint16_t packed;
@@ -18635,7 +18838,7 @@ index 5f55d38..04b99f6 100644
 +                v = v4u{x, x, x, x};
 +            }
 +            else if constexpr (VL == 0u)
-+                std::memcpy(&v, sv, comps * 4u); // los campos sin dato quedan a 0 (la máscara no los usa)
++                std::memcpy(&v, sv, comps * 4u);
 +            else
 +            {
 +                uint32_t in[comps];
@@ -18657,8 +18860,15 @@ index 5f55d38..04b99f6 100644
 +                        v[c] = in[c];
 +            }
 +            const uint32_t p = cyclePos > 3u ? 3u : cyclePos;
-+            const v4u out = (v & selData[p]) | (old & selOld[p]) | fixed[p];
-+            std::memcpy(dst, &out, 16);
++            const v4u out = (v & selData[p]) | fixed[p];
++            if (runDst)
++                std::memcpy(runDst + static_cast<size_t>(i) * 16u, &out, 16);
++            else
++            {
++                uint32_t w[4];
++                std::memcpy(w, &out, 16);
++                g->add(destVec, writeMask[p], w);
++            }
 +            if (++cyclePos == wl)
 +            {
 +                cyclePos = 0;
@@ -18667,7 +18877,7 @@ index 5f55d38..04b99f6 100644
 +        }
 +    }
 +
-+    using UnpackMaskedFn = void (*)(uint8_t *, const uint8_t *, uint32_t, uint32_t, uint32_t, uint32_t, bool, uint32_t, const uint32_t *, const uint32_t *);
++    using UnpackMaskedFn = void (*)(VifOpBuffer &, const uint8_t *, uint32_t, uint32_t, uint32_t, uint32_t, bool, uint32_t, const uint32_t *, const uint32_t *);
 +    UnpackMaskedFn unpackMaskedFn(uint32_t vl, uint32_t vn)
 +    {
 +        static const UnpackMaskedFn table[4][4] = {
@@ -18679,7 +18889,7 @@ index 5f55d38..04b99f6 100644
 +        return table[vl & 3u][vn & 3u];
 +    }
 +
-+    using UnpackFn = void (*)(uint8_t *, const uint8_t *, uint32_t, uint32_t, uint32_t, uint32_t, bool);
++    using UnpackFn = void (*)(VifOpBuffer &, const uint8_t *, uint32_t, uint32_t, uint32_t, uint32_t, bool);
 +    UnpackFn unpackPlainFn(uint32_t vl, uint32_t vn)
 +    {
 +        static const UnpackFn table[4][4] = {
@@ -18695,20 +18905,72 @@ index 5f55d38..04b99f6 100644
  void PS2Memory::processVIF0Data(uint32_t srcPhys, uint32_t sizeBytes)
  {
      if (sizeBytes == 0u || srcPhys >= PS2_RAM_SIZE)
-@@ -435,6 +609,12 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
+@@ -297,7 +610,7 @@ void PS2Memory::processVIF1Data(uint32_t srcPhys, uint32_t sizeBytes)
+     processVIF1Data(m_rdram + srcPhys, sizeBytes);
+ }
+ 
+-void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
++void PS2Memory::decodeVIF1(const uint8_t *data, uint32_t sizeBytes, VifOpBuffer &ops)
+ {
+     if (sizeBytes == 0u)
+         return;
+@@ -322,7 +635,10 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
+                 (static_cast<uint64_t>(kGifFmtImage) << 58);
+             std::memcpy(imagePacket.data(), &imageTag, sizeof(imageTag));
+             std::memcpy(imagePacket.data() + 16u, data + pos, static_cast<size_t>(chunkQw) * 16u);
+-            submitGifPacket(GifPathId::Path2, imagePacket.data(), static_cast<uint32_t>(imagePacket.size()), true, m_vif1PendingPath2DirectHl);
++            opU8(ops, kVifOpGif);
++            opU8(ops, m_vif1PendingPath2DirectHl ? 1u : 0u);
++            opU32(ops, static_cast<uint32_t>(imagePacket.size()));
++            opPut(ops, imagePacket.data(), imagePacket.size());
+ 
+             pos += chunkQw * 16u;
+             m_vif1PendingPath2ImageQwc -= chunkQw;
+@@ -403,10 +719,8 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
+         else if (opcode == VIF_MSKPATH3)
+         {
+             // VIF command docs: MSKPATH3 uses IMMEDIATE bit 15.
+-            const bool wasMasked = m_path3Masked;
+-            m_path3Masked = (imm & 0x8000u) != 0u;
+-            if (wasMasked && !m_path3Masked)
+-                flushMaskedPath3Packets();
++            opU8(ops, kVifOpMskPath3);
++            opU8(ops, (imm & 0x8000u) != 0u ? 1u : 0u);
+             continue;
+         }
+         else if (opcode == VIF_MARK)
+@@ -435,8 +749,16 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
                  vif1_regs.tops = (vif1_regs.base + vif1_regs.ofst) & 0x3FFu;
              vif1_regs.stat ^= (1u << 7); // toggle DBF
  
+-            if (m_vu1MscalCallback)
+-                m_vu1MscalCallback(startPC, runTop, runItop);
 +            {
 +                static const bool trace = std::getenv("FK_TRACE_VIF") != nullptr;
 +                static std::map<uint32_t, uint64_t> seen;
 +                if (trace && seen[startPC]++ == 0)
 +                    std::fprintf(stderr, "[fk-vif] MSCAL nuevo pc=0x%x top=0x%x itop=0x%x\n", startPC, runTop, runItop);
 +            }
-             if (m_vu1MscalCallback)
-                 m_vu1MscalCallback(startPC, runTop, runItop);
++            opU8(ops, kVifOpMscal);
++            opU32(ops, startPC);
++            opU32(ops, runTop);
++            opU32(ops, runItop);
              continue;
-@@ -493,6 +673,12 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
+         }
+         else if (opcode == VIF_MSCNT)
+@@ -453,8 +775,9 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
+                 vif1_regs.tops = (vif1_regs.base + vif1_regs.ofst) & 0x3FFu;
+             vif1_regs.stat ^= (1u << 7); // toggle DBF
+ 
+-            if (m_vu1MscntCallback)
+-                m_vu1MscntCallback(runTop, runItop);
++            opU8(ops, kVifOpMscnt);
++            opU32(ops, runTop);
++            opU32(ops, runItop);
+             continue;
+         }
+         else if (opcode == VIF_STMASK)
+@@ -493,10 +816,18 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
                  uint32_t copyBytes = mpgBytes;
                  if (destAddr + copyBytes > PS2_VU1_CODE_SIZE)
                      copyBytes = PS2_VU1_CODE_SIZE - destAddr;
@@ -18720,8 +18982,28 @@ index 5f55d38..04b99f6 100644
 +                }
                  if (pos + copyBytes <= sizeBytes)
                  {
-                     std::memcpy(m_vu1Code + destAddr, data + pos, copyBytes);
-@@ -591,8 +777,46 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
+-                    std::memcpy(m_vu1Code + destAddr, data + pos, copyBytes);
+-                    markVU1CodeModified();
++                    opU8(ops, kVifOpMpg);
++                    opU32(ops, destAddr);
++                    opU32(ops, copyBytes);
++                    opPut(ops, data + pos, copyBytes);
+                 }
+             }
+             pos += mpgBytes;
+@@ -517,7 +848,10 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
+             if (qwCount > 0)
+             {
+                 const bool directHl = (opcode == VIF_DIRECTHL);
+-                submitGifPacket(GifPathId::Path2, data + pos, qwCount * 16, true, directHl);
++                opU8(ops, kVifOpGif);
++                opU8(ops, directHl ? 1u : 0u);
++                opU32(ops, qwCount * 16u);
++                opPut(ops, data + pos, static_cast<size_t>(qwCount) * 16u);
+ 
+                 const uint32_t pendingImageQw = pendingGifImageQwc(data + pos, qwCount * 16u);
+                 if (pendingImageQw != 0u)
+@@ -591,10 +925,49 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
  
              const bool zeroExtend = (imm & 0x4000u) != 0u;
  
@@ -18736,16 +19018,16 @@ index 5f55d38..04b99f6 100644
 +            }
 +            if (g_fkVifFastUnpack && m_vu1Data && totalBytes > 0 && pos + totalBytes <= sizeBytes && !maskEnable && (vif1_regs.mode & 3u) == 0u &&
 +                cl >= wl && PS2_VU1_DATA_SIZE == 0x4000u && unpackPlainFn(vl, vn) != nullptr)
-+            {
-+                unpackPlainFn(vl, vn)(m_vu1Data, data + pos, writeVectorCount, vuAddr, cl, wl, zeroExtend);
+             {
++                unpackPlainFn(vl, vn)(ops, data + pos, writeVectorCount, vuAddr, cl, wl, zeroExtend);
 +            }
 +            else if (g_fkVifFastUnpack && m_vu1Data && totalBytes > 0 && pos + totalBytes <= sizeBytes && maskEnable &&
 +                     (vif1_regs.mode & 3u) == 0u && cl >= wl && PS2_VU1_DATA_SIZE == 0x4000u && unpackMaskedFn(vl, vn) != nullptr)
-             {
++            {
 +                uint32_t row[4], col[4];
 +                std::memcpy(row, vif1_regs.row, 16);
 +                std::memcpy(col, vif1_regs.col, 16);
-+                unpackMaskedFn(vl, vn)(m_vu1Data, data + pos, writeVectorCount, vuAddr, cl, wl, zeroExtend, vif1_regs.mask, row, col);
++                unpackMaskedFn(vl, vn)(ops, data + pos, writeVectorCount, vuAddr, cl, wl, zeroExtend, vif1_regs.mask, row, col);
 +            }
 +            else if (m_vu1Data && totalBytes > 0 && pos + totalBytes <= sizeBytes)
 +            {
@@ -18768,8 +19050,25 @@ index 5f55d38..04b99f6 100644
 +                }
                  const uint8_t *srcBase = data + pos;
                  uint32_t srcIndex = 0u;
++                WriteGroup group(ops, writeVectorCount);
                  for (uint32_t writeIndex = 0; writeIndex < writeVectorCount; ++writeIndex)
-@@ -719,10 +943,11 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
+                 {
+                     const uint32_t cyclePos = writeIndex % wl;
+@@ -618,9 +991,11 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
+                         continue;
+                     }
+ 
++                    // Lo que hay en la memoria de VU1 no se lee aquí: los campos que se quedan como estaban
++                    // no se escriben (máscara de la escritura)
+                     uint32_t lanes[4] = {0u, 0u, 0u, 0u};
+-                    std::memcpy(lanes, m_vu1Data + destOff, sizeof(lanes));
+-                    uint32_t decompressed[4] = {lanes[0], lanes[1], lanes[2], lanes[3]};
++                    uint32_t decompressed[4] = {0u, 0u, 0u, 0u};
++                    uint8_t written = 0u;
+                     bool decoded = false;
+ 
+                     const uint8_t *srcVec = nullptr;
+@@ -719,10 +1094,11 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
                          // V4-5: packed color-like format in a single 16-bit value.
                          uint16_t packed = 0;
                          std::memcpy(&packed, srcVec, sizeof(packed));
@@ -18785,6 +19084,251 @@ index 5f55d38..04b99f6 100644
                      }
                      else
                      {
+@@ -733,7 +1109,12 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
+                     if (!handledFormat && decoded && !maskEnable && (vif1_regs.mode == 0u || vif1_regs.mode == 3u))
+                     {
+                         uint32_t copyBytes = (bytesPerVector < 16u) ? bytesPerVector : 16u;
+-                        std::memcpy(m_vu1Data + destOff, srcVec, copyBytes);
++                        group.close();
++                        opU8(ops, kVifOpRaw);
++                        opU32(ops, destOff);
++                        opU32(ops, copyBytes);
++                        opPut(ops, srcVec, copyBytes);
++                        group.open(writeVectorCount);
+                         continue;
+                     }
+ 
+@@ -741,6 +1122,10 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
+                     const uint32_t mode = vif1_regs.mode & 3u;
+                     const uint32_t colIdx = (cyclePos > 3u) ? 3u : cyclePos;
+                     const uint32_t maskCycle = (cyclePos > 3u) ? 3u : cyclePos;
++                    // Campos que trae el dato (los demás tenían lo que había en la memoria)
++                    const uint32_t limit = (components > 4) ? 4u : static_cast<uint32_t>(components);
++                    const uint8_t dataLanes = (components == 1 || (vl == 3u && vn == 3u)) ? 0xFu : static_cast<uint8_t>((1u << limit) - 1u);
++                    uint8_t addLanes = 0u; // campos sin dato en modo suma: memoria + ROW (se hace al aplicar)
+ 
+                     for (uint32_t field = 0u; field < 4u; ++field)
+                     {
+@@ -755,18 +1140,37 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
+                         if (!decoded && maskSpec == 0u)
+                             maskSpec = 1u;
+ 
+-                        uint32_t writeVal = lanes[field];
++                        uint32_t writeVal = 0u;
+                         if (maskSpec == 0u)
+                         {
+-                            if (handledFormat)
++                            if (!handledFormat)
++                                continue; // se queda como estaba
++                            if (!(dataLanes & (1u << field)))
+                             {
+-                                writeVal = decompressed[field];
++                                // Sin dato: el valor era el de la memoria; solo cambia si se suma ROW
+                                 if (canAdd && (mode == 1u || mode == 2u))
+                                 {
+-                                    writeVal = writeVal + vif1_regs.row[field];
++                                    addLanes |= static_cast<uint8_t>(1u << field);
++                                    lanes[field] = vif1_regs.row[field];
+                                     if (mode == 2u)
+-                                        vif1_regs.row[field] = writeVal;
++                                    {
++                                        // ROW = memoria + ROW: depende de la memoria de VU1, que aquí no se lee
++                                        static bool avisado = false;
++                                        if (!avisado)
++                                        {
++                                            avisado = true;
++                                            std::fprintf(stderr, "[fk-vif] AVISO: UNPACK en modo diferencia con campos sin dato (ROW no se actualiza en ellos)\n");
++                                        }
++                                    }
+                                 }
++                                continue;
++                            }
++                            writeVal = decompressed[field];
++                            if (canAdd && (mode == 1u || mode == 2u))
++                            {
++                                writeVal = writeVal + vif1_regs.row[field];
++                                if (mode == 2u)
++                                    vif1_regs.row[field] = writeVal;
+                             }
+                         }
+                         else if (maskSpec == 1u)
+@@ -783,9 +1187,10 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
+                         }
+ 
+                         lanes[field] = writeVal;
++                        written |= static_cast<uint8_t>(1u << field);
+                     }
+ 
+-                    std::memcpy(m_vu1Data + destOff, lanes, sizeof(lanes));
++                    group.add(destVec, written, lanes, addLanes);
+                 }
+             }
+             pos += totalBytes;
+@@ -800,3 +1205,164 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
+         }
+     }
+ }
++
++void PS2Memory::applyVIF1Ops(const uint8_t *ops, size_t sizeBytes)
++{
++    size_t pos = 0;
++    auto u32 = [&](size_t at) {
++        uint32_t v;
++        std::memcpy(&v, ops + at, 4);
++        return v;
++    };
++    while (pos < sizeBytes)
++    {
++        const uint8_t op = ops[pos++];
++        switch (op)
++        {
++        case kVifOpWrite:
++        {
++            const uint32_t n = u32(pos);
++            pos += 4;
++            for (uint32_t i = 0; i < n; ++i, pos += sizeof(VifWrite))
++            {
++                VifWrite w;
++                std::memcpy(&w, ops + pos, sizeof(w));
++                uint8_t *dst = m_vu1Data + static_cast<size_t>(w.vec) * 16u;
++                if (w.mask == 0xFu)
++                {
++                    std::memcpy(dst, w.v, 16);
++                    continue;
++                }
++                uint32_t cur[4];
++                std::memcpy(cur, dst, 16);
++                for (uint32_t f = 0; f < 4u; ++f)
++                {
++                    if (w.mask & (1u << f))
++                        cur[f] = w.v[f];
++                    else if (w.addMask & (1u << f))
++                        cur[f] += w.v[f];
++                }
++                std::memcpy(dst, cur, 16);
++            }
++            break;
++        }
++        case kVifOpMaskedRun:
++        {
++            typedef uint32_t v4u __attribute__((vector_size(16)));
++            uint32_t vec = u32(pos);
++            const uint32_t n = u32(pos + 4), wl = u32(pos + 8);
++            v4u sel[4];
++            for (uint32_t p = 0; p < 4u; ++p)
++            {
++                const uint8_t m = ops[pos + 12 + p];
++                sel[p] = v4u{(m & 1u) ? ~0u : 0u, (m & 2u) ? ~0u : 0u, (m & 4u) ? ~0u : 0u, (m & 8u) ? ~0u : 0u};
++            }
++            pos += 16;
++            const uint8_t *src = ops + pos;
++            pos += static_cast<size_t>(n) * 16u;
++            uint32_t cyclePos = 0;
++            for (uint32_t i = 0; i < n; ++i)
++            {
++                uint8_t *dst = m_vu1Data + static_cast<size_t>((vec + i) & 0x3FFu) * 16u;
++                const v4u &s4 = sel[cyclePos > 3u ? 3u : cyclePos];
++                v4u nv, old;
++                std::memcpy(&nv, src + static_cast<size_t>(i) * 16u, 16);
++                std::memcpy(&old, dst, 16);
++                const v4u out = (nv & s4) | (old & ~s4);
++                std::memcpy(dst, &out, 16);
++                if (++cyclePos == wl)
++                    cyclePos = 0;
++            }
++            break;
++        }
++        case kVifOpRun:
++        {
++            uint32_t vec = u32(pos), n = u32(pos + 4);
++            pos += 8;
++            const uint8_t *src = ops + pos;
++            pos += static_cast<size_t>(n) * 16u;
++            while (n > 0u)
++            {
++                const uint32_t chunk = std::min<uint32_t>(n, 0x400u - (vec & 0x3FFu));
++                std::memcpy(m_vu1Data + static_cast<size_t>(vec & 0x3FFu) * 16u, src, static_cast<size_t>(chunk) * 16u);
++                src += static_cast<size_t>(chunk) * 16u;
++                n -= chunk;
++                vec = 0u;
++            }
++            break;
++        }
++        case kVifOpRaw:
++        {
++            const uint32_t off = u32(pos), len = u32(pos + 4);
++            pos += 8;
++            if (m_vu1Data && off + len <= PS2_VU1_DATA_SIZE)
++                std::memcpy(m_vu1Data + off, ops + pos, len);
++            pos += len;
++            break;
++        }
++        case kVifOpMpg:
++        {
++            const uint32_t dest = u32(pos), len = u32(pos + 4);
++            pos += 8;
++            if (m_vu1Code && dest + len <= PS2_VU1_CODE_SIZE)
++            {
++                std::memcpy(m_vu1Code + dest, ops + pos, len);
++                markVU1CodeModified();
++            }
++            pos += len;
++            break;
++        }
++        case kVifOpGif:
++        {
++            const bool directHl = ops[pos] != 0u;
++            const uint32_t len = u32(pos + 1);
++            pos += 5;
++            submitGifPacket(GifPathId::Path2, ops + pos, len, true, directHl);
++            pos += len;
++            break;
++        }
++        case kVifOpMscal:
++        {
++            const uint32_t pc = u32(pos), top = u32(pos + 4), itop = u32(pos + 8);
++            pos += 12;
++            if (m_vu1MscalCallback)
++                m_vu1MscalCallback(pc, top, itop);
++            break;
++        }
++        case kVifOpMscnt:
++        {
++            const uint32_t top = u32(pos), itop = u32(pos + 4);
++            pos += 8;
++            if (m_vu1MscntCallback)
++                m_vu1MscntCallback(top, itop);
++            break;
++        }
++        case kVifOpMskPath3:
++        {
++            const bool masked = ops[pos++] != 0u;
++            const bool wasMasked = m_path3Masked;
++            m_path3Masked = masked;
++            if (wasMasked && !m_path3Masked)
++                flushMaskedPath3Packets();
++            break;
++        }
++        default:
++            std::fprintf(stderr, "[fk-vif] orden desconocida %u en applyVIF1Ops\n", op);
++            return;
++        }
++    }
++}
++
++void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
++{
++    // Los dos pasos seguidos (sin hilo de VU1, o cuando ya se está en él)
++    thread_local VifOpBuffer reused;
++    thread_local int depth = 0;
++    VifOpBuffer local;
++    VifOpBuffer &ops = depth == 0 ? reused : local; // (por si aplicar llegara a volver aquí)
++    ops.clear();
++    ++depth;
++    decodeVIF1(data, sizeBytes, ops);
++    applyVIF1Ops(ops.data(), ops.size());
++    --depth;
++}
 diff --git a/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp b/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp
 index a38f817..8248cdf 100644
 --- a/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp

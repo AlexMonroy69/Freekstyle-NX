@@ -29,6 +29,7 @@
   function panel(si) {
     if (abre.getAttribute('aria-expanded') === String(si)) return;
     abre.setAttribute('aria-expanded', si);
+    menu.style.setProperty('--techo', abre.closest('.barra').getBoundingClientRect().bottom + 'px'); // la franja de idiomas queda a la vista
     menu.classList.toggle('abierto', si);
     document.body.classList.toggle('quieto', si);
     for (const e of [document.querySelector('main'), document.querySelector('footer')]) e.inert = si;

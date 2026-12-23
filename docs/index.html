@@ -11,11 +11,11 @@
 <meta property="og:url" content="https://alexmonroy69.github.io/Freekstyle-NX/">
 <meta property="og:image" content="https://alexmonroy69.github.io/Freekstyle-NX/img/portada.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#0D0202">
 <link rel="icon" href="img/placa.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/icono.jpg">
 <link rel="preload" href="fuentes/archivo-titulos.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="estilo.css?v=5">
+<link rel="stylesheet" href="estilo.css?v=6">
 <script>
   // El idioma, antes de pintar: el del enlace, el que se eligió la última vez o el del navegador
   (function () {
@@ -30,6 +30,16 @@
 <body>
 <a class="salto" href="#zip"><span lang="es">Ir a crear el ZIP</span><span lang="en">Skip to making your ZIP</span></a>
 
+<div class="lenguas">
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.700"><circle cx="12" cy="12" r="9.200"/><path d="M12 2.800c-5.400 5.600-5.400 12.800 0 18.400 5.400-5.600 5.400-12.800 0-18.400ZM3.400 9h17.200M3.400 15h17.200"/></g></svg>
+  <div class="idiomas" role="group" aria-label="Idioma / Language">
+    <button type="button" data-idioma="es">Español</button>
+    <button type="button" data-idioma="en">English</button>
+  </div>
+  <a class="red" href="https://www.tiktok.com/@alex_monroy699" aria-label="TikTok"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M16.6 2h-3.5v13.6a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6 0 .9.1V9.2a6.5 6.5 0 1 0 5.5 6.4V8.7A8 8 0 0 0 21 10.1V6.6a4.6 4.6 0 0 1-4.4-4.6Z"/></svg></a>
+  <a class="red" href="https://github.com/AlexMonroy69/Freekstyle-NX" aria-label="GitHub"><svg viewBox="0 0 16 16" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.48-2.7-.94-2.7-.94-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.71 1.23 1.87.87 2.33.67.07-.52.28-.87.5-1.07-1.77-.2-3.64-.89-3.64-3.95 0-.88.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg></a>
+</div>
+
 <header class="barra">
   <a class="marca" href="./"><img src="img/placa.svg" alt="" width="42" height="40"><span>Freekstyle NX</span></a>
   <nav class="menu" id="menu" data-aria-es="Secciones" data-aria-en="Sections" aria-label="Secciones">
@@ -40,15 +50,11 @@
     <a href="#preguntas"><span lang="es">Preguntas</span><span lang="en">Questions</span></a>
     <span class="marcador" aria-hidden="true"></span>
     <div class="extra">
-      <div class="idiomas" role="group" aria-label="Idioma / Language">
-        <button type="button" data-idioma="es">Español</button>
-        <button type="button" data-idioma="en">English</button>
-      </div>
       <a class="red" href="https://github.com/AlexMonroy69/Freekstyle-NX" aria-label="GitHub"><svg viewBox="0 0 16 16" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.48-2.7-.94-2.7-.94-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.71 1.23 1.87.87 2.33.67.07-.52.28-.87.5-1.07-1.77-.2-3.64-.89-3.64-3.95 0-.88.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg></a>
-      <a class="red solo-panel" href="https://www.tiktok.com/@alex_monroy699" aria-label="TikTok"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M16.6 2h-3.5v13.6a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6 0 .9.1V9.2a6.5 6.5 0 1 0 5.5 6.4V8.7A8 8 0 0 0 21 10.1V6.6a4.6 4.6 0 0 1-4.4-4.6Z"/></svg></a>
+      <a class="red" href="https://www.tiktok.com/@alex_monroy699" aria-label="TikTok"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M16.6 2h-3.5v13.6a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6 0 .9.1V9.2a6.5 6.5 0 1 0 5.5 6.4V8.7A8 8 0 0 0 21 10.1V6.6a4.6 4.6 0 0 1-4.4-4.6Z"/></svg></a>
     </div>
   </nav>
-  <a class="boton rojo chico" href="#zip"><span lang="es">Crear el ZIP</span><span lang="en">Make your ZIP</span></a>
+  <a class="boton fuego chico" href="#zip"><span lang="es">Crear el ZIP</span><span lang="en">Make your ZIP</span></a>
   <button type="button" class="abre" id="abre" aria-expanded="false" aria-controls="menu" data-aria-es="Menú" data-aria-en="Menu" aria-label="Menú"><span class="rayas" aria-hidden="true"></span></button>
 </header>
 
@@ -89,8 +95,8 @@
     </div>
   </div>
   <div class="mandos">
-    <button type="button" class="boton rojo" id="elegir"></button>
-    <a class="boton rojo" id="guardar" hidden></a>
+    <button type="button" class="boton fuego" id="elegir"></button>
+    <a class="boton fuego" id="guardar" hidden></a>
     <button type="button" class="boton linea" id="otro" hidden></button>
     <input type="file" id="archivo" hidden>
     <p class="privado"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 9V6.5a5 5 0 0 1 10 0V9m-11 0h12v9H4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span lang="es">Tu ISO no sale de tu equipo</span><span lang="en">Your ISO never leaves your device</span></p>
@@ -280,8 +286,8 @@
   <div>
     <h2><span lang="es">El port es de código abierto</span><span lang="en">The port is open source</span></h2>
     <p class="acciones">
-      <a class="boton blanco" href="https://github.com/AlexMonroy69/Freekstyle-NX"><span lang="es">Ver el código</span><span lang="en">See the code</span></a>
-      <a class="boton claro" href="https://github.com/AlexMonroy69/Freekstyle-NX/blob/main/documentacion/TECNICO.md"><span lang="es">Notas técnicas</span><span lang="en">Technical notes (Spanish)</span></a>
+      <a class="boton metal" href="https://github.com/AlexMonroy69/Freekstyle-NX"><span lang="es">Ver el código</span><span lang="en">See the code</span></a>
+      <a class="boton linea" href="https://github.com/AlexMonroy69/Freekstyle-NX/blob/main/documentacion/TECNICO.md"><span lang="es">Notas técnicas</span><span lang="en">Technical notes (Spanish)</span></a>
     </p>
   </div>
   <div class="ley">
@@ -302,7 +308,7 @@
     <a href="https://github.com/AlexMonroy69">GitHub</a>
   </p>
 </footer>
-<script src="js/pagina.js?v=5"></script>
-<script src="js/menu.js?v=5"></script>
+<script src="js/pagina.js?v=6"></script>
+<script src="js/menu.js?v=6"></script>
 </body>
 </html>

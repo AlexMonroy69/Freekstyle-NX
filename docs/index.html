@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Freekstyle NX</title>
 <meta name="description" content="Port nativo de Freekstyle (PS2, versión europea) para Nintendo Switch. Elige el ISO de tu copia y recibe un ZIP listo para la microSD. Native Freekstyle port for Nintendo Switch: bring your own European PS2 copy.">
 <meta property="og:type" content="website">
@@ -11,7 +11,7 @@
 <meta property="og:url" content="https://alexmonroy69.github.io/Freekstyle-NX/">
 <meta property="og:image" content="https://alexmonroy69.github.io/Freekstyle-NX/img/portada.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#D90D0D">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" href="img/placa.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/icono.jpg">
 <link rel="preload" href="fuentes/archivo-titulos.woff2" as="font" type="font/woff2" crossorigin>
@@ -31,80 +31,101 @@
 <a class="salto" href="#zip"><span lang="es">Ir a crear el ZIP</span><span lang="en">Skip to making your ZIP</span></a>
 
 <header class="barra">
-  <a class="marca" href="./"><img src="img/placa.svg" alt="" width="46" height="44"><span>Freekstyle NX</span></a>
+  <a class="marca" href="./"><img src="img/placa.svg" alt="" width="42" height="40"><span>Freekstyle NX</span></a>
   <nav class="menu" id="menu" data-aria-es="Secciones" data-aria-en="Sections" aria-label="Secciones">
-    <span class="marcador" aria-hidden="true"></span>
-    <a href="#zip"><span lang="es">Crear el ZIP</span><span lang="en">Make your ZIP</span></a>
+    <a class="solo-panel" href="#zip"><span lang="es">Crear el ZIP</span><span lang="en">Make your ZIP</span></a>
     <a href="#instalar"><span lang="es">Instalar</span><span lang="en">Install</span></a>
     <a href="#menu-consola"><span lang="es">Menú de la consola</span><span lang="en">HOME menu</span></a>
     <a href="#controles"><span lang="es">Controles</span><span lang="en">Controls</span></a>
     <a href="#preguntas"><span lang="es">Preguntas</span><span lang="en">Questions</span></a>
-    <a class="fuera" href="https://github.com/AlexMonroy69/Freekstyle-NX"><svg viewBox="0 0 16 16" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.48-2.7-.94-2.7-.94-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.71 1.23 1.87.87 2.33.67.07-.52.28-.87.5-1.07-1.77-.2-3.64-.89-3.64-3.95 0-.88.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>GitHub</a>
-    <a class="fuera solo-panel" href="https://www.tiktok.com/@alex_monroy699">TikTok</a>
+    <span class="marcador" aria-hidden="true"></span>
+    <div class="extra">
+      <div class="idiomas" role="group" aria-label="Idioma / Language">
+        <button type="button" data-idioma="es">Español</button>
+        <button type="button" data-idioma="en">English</button>
+      </div>
+      <a class="red" href="https://github.com/AlexMonroy69/Freekstyle-NX" aria-label="GitHub"><svg viewBox="0 0 16 16" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.48-2.7-.94-2.7-.94-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.71 1.23 1.87.87 2.33.67.07-.52.28-.87.5-1.07-1.77-.2-3.64-.89-3.64-3.95 0-.88.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg></a>
+      <a class="red solo-panel" href="https://www.tiktok.com/@alex_monroy699" aria-label="TikTok"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M16.6 2h-3.5v13.6a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6 0 .9.1V9.2a6.5 6.5 0 1 0 5.5 6.4V8.7A8 8 0 0 0 21 10.1V6.6a4.6 4.6 0 0 1-4.4-4.6Z"/></svg></a>
+    </div>
   </nav>
-  <div class="idiomas" role="group" aria-label="Idioma / Language">
-    <button type="button" data-idioma="es" aria-label="Español">ES</button>
-    <button type="button" data-idioma="en" aria-label="English">EN</button>
-  </div>
-  <button type="button" class="abre" id="abre" aria-expanded="false" aria-controls="menu">
-    <span class="rayas" aria-hidden="true"></span>
-    <span class="texto"><span lang="es">Menú</span><span lang="en">Menu</span></span>
-  </button>
+  <a class="boton rojo chico" href="#zip"><span lang="es">Crear el ZIP</span><span lang="en">Make your ZIP</span></a>
+  <button type="button" class="abre" id="abre" aria-expanded="false" aria-controls="menu" data-aria-es="Menú" data-aria-en="Menu" aria-label="Menú"><span class="rayas" aria-hidden="true"></span></button>
 </header>
 
 <main>
-<section class="salida" id="zip">
-  <div class="carrera"><img src="img/salida.webp" width="1536" height="579" alt="" fetchpriority="high"
-    data-alt-es="Tres pilotos esperan en la línea de salida, con fuego detrás de la valla. Captura del port."
-    data-alt-en="Three riders wait at the starting line, with fire behind the gate. Screenshot of the port."></div>
-  <div class="titular">
+<section class="portada">
+  <picture>
+    <source media="(max-width: 760px)" srcset="img/salto-alto.webp" width="744" height="980">
+    <img class="fondo" src="img/salto-ancho.webp" width="1536" height="864" alt="" fetchpriority="high"
+      data-alt-es="Un piloto en pleno salto sobre una rampa de tierra, con el sol de frente. Imagen del port, sin los marcadores."
+      data-alt-en="A rider in mid-jump over a dirt ramp, facing the sun. Image from the port, without the on-screen counters.">
+  </picture>
+  <div class="lema">
     <h1><span lang="es">Freekstyle, <br>nativo en <br>tu Switch</span><span lang="en">Freekstyle, <br>native on <br>your Switch</span></h1>
-  </div>
-  <div class="presenta">
-    <p class="entrada" lang="es">El juego de motocross de PS2, convertido para la Switch. No es un emulador: corre directo en la consola, a 50 cuadros por segundo. Tú pones tu disco.</p>
-    <p class="entrada" lang="en">The PS2 motocross game, converted for the Switch. It isn’t an emulator: it runs straight on the console, at 50 frames per second. You bring your disc.</p>
-    <p class="acciones">
-      <button type="button" class="boton blanco" data-elegir></button>
-      <a class="boton hueco" href="#instalar"><span lang="es">Cómo se instala</span><span lang="en">How to install it</span></a>
-    </p>
-  </div>
-
-  <div class="pizarra" id="pizarra" data-estado="nada">
-    <div class="asa" aria-hidden="true"></div>
-    <dl id="filas">
-      <div data-fila="disco"><dt><span lang="es">Disco</span><span lang="en">Disc</span></dt><dd></dd></div>
-      <div data-fila="port"><dt>Port</dt><dd></dd></div>
-      <div data-fila="zip"><dt>ZIP</dt><dd></dd></div>
-    </dl>
-    <p class="aviso" id="aviso" role="status" aria-live="polite"></p>
-    <div class="mandos">
-      <button type="button" class="boton blanco" id="elegir" data-elegir></button>
-      <a class="boton blanco" id="guardar" hidden></a>
-      <button type="button" class="boton hueco" id="otro" hidden></button>
-      <input type="file" id="archivo" hidden>
-    </div>
-  </div>
-
-  <div class="falta">
-    <h2><span lang="es">Qué te hace falta</span><span lang="en">What you need</span></h2>
-    <ul>
-      <li lang="es"><strong>Una Switch que ya abra homebrew.</strong> Está probado con Atmosphère.</li>
-      <li lang="en"><strong>A Switch that already runs homebrew.</strong> It is tested on Atmosphère.</li>
-      <li lang="es"><strong>Tu copia europea del juego, <span class="junto">SLES-50753</span>,</strong> en un archivo ISO. La de Estados Unidos no sirve.</li>
-      <li lang="en"><strong>Your European copy of the game, <span class="junto">SLES-50753</span>,</strong> as an ISO file. The US version won’t work.</li>
-      <li lang="es"><strong>1,4 GB libres</strong> en la microSD, y otro tanto en el PC mientras se guarda el ZIP.</li>
-      <li lang="en"><strong>1.4 GB free</strong> on the microSD card, and the same on your computer while the ZIP is saved.</li>
-    </ul>
-    <p lang="es">El ISO no sale de tu equipo: la página lo lee y arma el ZIP en tu navegador.</p>
-    <p lang="en">The ISO never leaves your computer: this page reads it and builds the ZIP in your browser.</p>
+    <p lang="es">El juego de motocross de PS2, sin emulador y a 50 cuadros por segundo. Tú pones tu disco.</p>
+    <p lang="en">The PS2 motocross game, with no emulator, at 50 frames per second. You bring your disc.</p>
   </div>
 </section>
 
-<section class="hoja trae">
+<section class="taller" id="zip" data-estado="nada" aria-labelledby="titulo-zip">
+  <div class="explica">
+    <h2 id="titulo-zip"></h2>
+    <p id="aviso" role="status" aria-live="polite"></p>
+  </div>
+  <div class="cuenta">
+    <div class="pieza" data-pieza="disco">
+      <span class="figura"><svg class="hueco" viewBox="0 0 84 84" width="84" height="84" aria-hidden="true"><circle cx="42" cy="42" r="39"/><circle cx="42" cy="42" r="8.500"/></svg><span class="disco"></span><svg class="aro" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47"/></svg><span class="sello"></span></span>
+      <b></b><small></small>
+    </div>
+    <span class="signo" aria-hidden="true">+</span>
+    <div class="pieza" data-pieza="port">
+      <span class="figura"><img src="img/placa.svg" alt="" width="80" height="76"><svg class="aro" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47"/></svg><span class="sello"></span></span>
+      <b></b><small></small>
+    </div>
+    <span class="signo" aria-hidden="true">=</span>
+    <div class="pieza" data-pieza="zip">
+      <span class="figura"><svg class="sd" viewBox="0 0 64 80" width="64" height="80" aria-hidden="true"><path d="M7 0h33q6 0 6 6v13.500l-3.200 3.200v5l3.200 3.200v2l15.500 12.600Q64 47.500 64 51v22q0 7-7 7H7q-7 0-7-7V7q0-7 7-7Z"/><path d="M8 7v9M15 7v9M22 7v9M29 7v9M36 7v9" stroke="#8E8E96" stroke-width="3.400" stroke-linecap="round"/><text x="8" y="66">ZIP</text></svg><svg class="aro" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47"/></svg><span class="sello"></span></span>
+      <b></b><small></small>
+    </div>
+  </div>
+  <div class="mandos">
+    <button type="button" class="boton rojo" id="elegir"></button>
+    <a class="boton rojo" id="guardar" hidden></a>
+    <button type="button" class="boton linea" id="otro" hidden></button>
+    <input type="file" id="archivo" hidden>
+    <p class="privado"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 9V6.5a5 5 0 0 1 10 0V9m-11 0h12v9H4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span lang="es">Tu ISO no sale de tu equipo</span><span lang="en">Your ISO never leaves your device</span></p>
+  </div>
+</section>
+
+<section class="hoja falta">
+  <h2><span lang="es">Qué te hace falta</span><span lang="en">What you need</span></h2>
+  <ul>
+    <li>
+      <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><rect x="9.5" y="10" width="21" height="20" rx="1.5"/><path d="M9.5 10H8a5 5 0 0 0-5 5v10a5 5 0 0 0 5 5h1.5M30.500 10H32a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5h-1.500"/><path d="M6.300 16h.01M33.700 24h.01" stroke-width="3"/></svg>
+      <h3><span lang="es">Una Switch que abra homebrew</span><span lang="en">A Switch that runs homebrew</span></h3>
+      <p lang="es">Con custom firmware. Está probado con Atmosphère.</p>
+      <p lang="en">With custom firmware. It is tested on Atmosphère.</p>
+    </li>
+    <li>
+      <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><circle cx="20" cy="20" r="16"/><circle cx="20" cy="20" r="4.500"/><path d="M20 9.500A10.500 10.500 0 0 1 30.500 20"/></svg>
+      <h3><span lang="es">Tu copia europea del juego</span><span lang="en">Your European copy of the game</span></h3>
+      <p lang="es">En un archivo ISO. Es la <span class="junto">SLES-50753</span>; la de Estados Unidos no sirve.</p>
+      <p lang="en">As an ISO file. It is <span class="junto">SLES-50753</span>; the US version won’t work.</p>
+    </li>
+    <li>
+      <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><path d="M10 4h15a2 2 0 0 1 2 2v6l-1.500 1.500v2.500l1.500 1.500v1l4.500 4V34a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M13 9v4M17.500 9v4M22 9v4"/></svg>
+      <h3><span lang="es">1,4 GB libres</span><span lang="en">1.4 GB free</span></h3>
+      <p lang="es">En la microSD, y otro tanto en el equipo donde guardes el ZIP.</p>
+      <p lang="en">On the microSD card, and the same on the device where you save the ZIP.</p>
+    </li>
+  </ul>
+</section>
+
+<section class="hoja vistas">
   <div class="cabeza">
     <h2><span lang="es">La misma carrera, con más detalle</span><span lang="en">The same race, in more detail</span></h2>
-    <p lang="es">Arrastra la línea. A la izquierda, la resolución de la PS2. A la derecha, la del port en portátil.</p>
-    <p lang="en">Drag the line. PS2 resolution on the left; the port in handheld mode on the right.</p>
+    <p lang="es">Arrastra la línea para comparar la resolución de la PS2 con la del port en portátil.</p>
+    <p lang="en">Drag the line to compare the PS2 resolution with the port in handheld mode.</p>
   </div>
   <figure class="compara" id="compara">
     <div class="marco">
@@ -115,73 +136,73 @@
     <span class="corte" aria-hidden="true"></span>
     <input type="range" min="0" max="100" value="50" step="1" data-aria-es="Mover la línea entre la imagen de PS2 y la del port" data-aria-en="Move the line between the PS2 image and the port" aria-label="Mover la línea">
     </div>
-    <figcaption><span>PS2, 512×256</span><span>Freekstyle NX, 1024×768</span></figcaption>
+    <figcaption><span><b>PS2</b> 512×256</span><span><b>Freekstyle NX</b> 1024×768</span></figcaption>
   </figure>
   <dl class="datos">
-    <div><dt><span lang="es">Va a 50 cuadros por segundo</span><span lang="en">Runs at 50 frames per second</span></dt><dd><span lang="es">Es el máximo de la versión europea.</span><span lang="en">That is the most the European version can do.</span></dd></div>
-    <div><dt><span lang="es">Llena la pantalla</span><span lang="en">Fills the screen</span></dt><dd><span lang="es">En 16:9, o en el 4:3 original si lo prefieres.</span><span lang="en">In 16:9, or in the original 4:3 if you prefer.</span></dd></div>
-    <div><dt><span lang="es">Enseña los botones de la Switch</span><span lang="en">Shows the Switch buttons</span></dt><dd><span lang="es">En los menús y en la pantalla de carga.</span><span lang="en">In the menus and on the loading screen.</span></dd></div>
-    <div><dt><span lang="es">Suena como debe</span><span lang="en">Sounds as it should</span></dt><dd><span lang="es">Música, motores y videos, cada uno a su velocidad.</span><span lang="en">Music, engines and videos, each at its own speed.</span></dd></div>
+    <div><dt><span lang="es">50 cuadros por segundo</span><span lang="en">50 frames per second</span></dt><dd><span lang="es">El máximo de la versión europea, también en plena carrera.</span><span lang="en">The most the European version can do, even mid-race.</span></dd></div>
+    <div><dt><span lang="es">Pantalla completa</span><span lang="en">Full screen</span></dt><dd><span lang="es">En 16:9, o en el 4:3 original si lo prefieres.</span><span lang="en">In 16:9, or in the original 4:3 if you prefer.</span></dd></div>
+    <div><dt><span lang="es">Botones de la Switch</span><span lang="en">Switch buttons</span></dt><dd><span lang="es">El juego enseña los que de verdad vas a pulsar.</span><span lang="en">The game shows the ones you will actually press.</span></dd></div>
+    <div><dt><span lang="es">Sonido completo</span><span lang="en">Full sound</span></dt><dd><span lang="es">Música, motores y videos, cada uno a su velocidad.</span><span lang="en">Music, engines and videos, each at its own speed.</span></dd></div>
   </dl>
+  <div class="tira" tabindex="0" data-aria-es="Capturas del port" data-aria-en="Screenshots of the port" aria-label="Capturas del port" role="group">
+    <figure><img src="img/salto.webp" width="1280" height="720" loading="lazy" alt="" data-alt-es="El piloto llega a una rampa y el juego anuncia ¡Big Air!" data-alt-en="The rider reaches a ramp and the game announces Big Air!"><figcaption><span lang="es">Un Big Air en el Motoplex Monumental</span><span lang="en">Big Air at the Monumental Motoplex</span></figcaption></figure>
+    <figure><img src="img/piloto.webp" width="1280" height="720" loading="lazy" alt="" data-alt-es="Pantalla para elegir piloto, con Mike Metzger y los botones Y y A de la Switch." data-alt-en="Rider selection screen, with Mike Metzger and the Switch Y and A buttons."><figcaption><span lang="es">Elegir piloto, con los botones de la Switch</span><span lang="en">Choosing a rider, with the Switch buttons</span></figcaption></figure>
+    <figure><img src="img/salida.webp" width="1280" height="720" loading="lazy" alt="" data-alt-es="La luz se pone en verde y los pilotos arrancan entre las llamas de la valla." data-alt-en="The light turns green and the riders take off through the burning gate."><figcaption><span lang="es">La salida, con la luz en verde</span><span lang="en">The start, on the green light</span></figcaption></figure>
+  </div>
 </section>
 
 <section class="hoja instala" id="instalar">
-  <div>
+  <div class="cabeza">
     <h2><span lang="es">Cómo se instala</span><span lang="en">How to install it</span></h2>
-    <ol class="pasos">
-      <li>
-        <h3><span lang="es">Descomprime el ZIP en la carpeta switch</span><span lang="en">Unzip it into the switch folder</span></h3>
-        <p lang="es">Es la carpeta <code>switch</code> de la microSD. Tiene que quedar como en el dibujo.</p>
-        <p lang="en">That is the <code>switch</code> folder on the microSD card. It should end up like the drawing.</p>
-      </li>
-      <li>
-        <h3><span lang="es">Mantén <kbd>R</kbd> y abre cualquier juego</span><span lang="en">Hold <kbd>R</kbd> and open any game</span></h3>
-        <p lang="es">Así se abre el menú homebrew con toda la memoria. Desde el álbum no arranca, porque ahí no alcanza.</p>
-        <p lang="en">That opens the homebrew menu with all the memory. It won’t start from the album, which has too little.</p>
-      </li>
-      <li>
-        <h3><span lang="es">Abre Freekstyle</span><span lang="en">Open Freekstyle</span></h3>
-        <p lang="es">Tus partidas se guardan en esa misma carpeta, dentro de <code>mc0</code>.</p>
-        <p lang="en">Your saves are kept in that same folder, inside <code>mc0</code>.</p>
-      </li>
-    </ol>
   </div>
-  <div class="tarjeta">
-    <p class="rotulo">microSD</p>
-    <ul class="arbol">
-      <li class="dir">switch
-        <ul>
-          <li class="dir">freekstyle
-            <ul>
-              <li class="arch este">freekstyle.nro</li>
-              <li class="arch">SLES_507.53</li>
-              <li class="arch">FREEKDAT.PS2</li>
-              <li class="dir">MODULES</li>
-              <li class="dir">SXDATA</li>
-            </ul>
-          </li>
-        </ul>
-      </li>
+  <ol class="pasos">
+    <li>
+      <h3><span lang="es">Descomprime el ZIP en la carpeta switch</span><span lang="en">Unzip it into the switch folder</span></h3>
+      <p lang="es">Es la carpeta <code>switch</code> de la microSD. Dentro tiene que quedar la carpeta <code>freekstyle</code>, con estos archivos.</p>
+      <p lang="en">That is the <code>switch</code> folder on the microSD card. It should end up with the <code>freekstyle</code> folder inside, and these files in it.</p>
+    </li>
+    <li>
+      <h3><span lang="es">Mantén <kbd>R</kbd> y abre cualquier juego</span><span lang="en">Hold <kbd>R</kbd> and open any game</span></h3>
+      <p lang="es">Así se abre el menú homebrew con toda la memoria. Desde el álbum no arranca, porque ahí no alcanza.</p>
+      <p lang="en">That opens the homebrew menu with all the memory. It won’t start from the album, which has too little.</p>
+    </li>
+    <li>
+      <h3><span lang="es">Abre Freekstyle</span><span lang="en">Open Freekstyle</span></h3>
+      <p lang="es">Tus partidas se guardan en esa misma carpeta, dentro de <code>mc0</code>.</p>
+      <p lang="en">Your saves are kept in that same folder, inside <code>mc0</code>.</p>
+    </li>
+  </ol>
+  <div class="ventana">
+    <p class="ruta"><svg viewBox="0 0 20 24" width="16" height="19" aria-hidden="true"><path d="M2 0h11a1.500 1.500 0 0 1 1.500 1.500V5l-1 1v1.500l1 1v1L19 13v9.500a1.500 1.500 0 0 1-1.500 1.500H2A1.500 1.500 0 0 1 .5 22.500v-21A1.500 1.500 0 0 1 2 0Z" fill="currentColor"/></svg><span>microSD</span><span>switch</span><span>freekstyle</span></p>
+    <ul>
+      <li class="arch este">freekstyle.nro<span><span lang="es">el port</span><span lang="en">the port</span></span></li>
+      <li class="arch">SLES_507.53<span><span lang="es">de tu disco</span><span lang="en">from your disc</span></span></li>
+      <li class="arch">FREEKDAT.PS2<span><span lang="es">de tu disco</span><span lang="en">from your disc</span></span></li>
+      <li class="dir">MODULES<span><span lang="es">de tu disco</span><span lang="en">from your disc</span></span></li>
+      <li class="dir">SXDATA<span><span lang="es">de tu disco</span><span lang="en">from your disc</span></span></li>
+      <li class="arch">opciones.txt<span><span lang="es">resolución, 4:3…</span><span lang="en">resolution, 4:3…</span></span></li>
     </ul>
   </div>
 </section>
 
 <section class="hoja consola" id="menu-consola">
-  <div class="intro">
+  <div class="cabeza">
     <h2><span lang="es">Ponlo en el menú de la consola</span><span lang="en">Put it on the HOME menu</span></h2>
-    <p lang="es">Con <a href="https://github.com/NaGaa95/sphaira">Sphaira</a>, un menú homebrew gratuito, Freekstyle sale con su icono junto a tus demás juegos. Se abre directo, sin mantener <kbd>R</kbd>.</p>
-    <p lang="en">With <a href="https://github.com/NaGaa95/sphaira">Sphaira</a>, a free homebrew menu, Freekstyle gets its own icon next to your other games. It opens directly, with no need to hold <kbd>R</kbd>.</p>
+    <p lang="es">Con <a href="https://github.com/NaGaa95/sphaira">Sphaira</a>, un menú homebrew gratuito, Freekstyle sale con su icono junto a tus demás juegos. Se abre directo, sin mantener <span class="junto"><kbd>R</kbd>.</span></p>
+    <p lang="en">With <a href="https://github.com/NaGaa95/sphaira">Sphaira</a>, a free homebrew menu, Freekstyle gets its own icon next to your other games. It opens directly, with no need to hold <span class="junto"><kbd>R</kbd>.</span></p>
   </div>
-  <div class="vista">
-    <p class="nombre" aria-hidden="true">Freekstyle</p>
-    <div class="fila" aria-hidden="true"><span></span><img src="img/icono.jpg" width="256" height="256" alt="" loading="lazy"><span></span><span></span></div>
+  <div class="pantalla" aria-hidden="true">
+    <p class="hora">10:42</p>
+    <p class="nombre">Freekstyle</p>
+    <div class="fila"><img src="img/icono.jpg" width="256" height="256" alt="" loading="lazy"><span></span><span></span><span></span></div>
+    <div class="puntos"><i></i><i></i><i></i><i></i><i></i></div>
   </div>
   <div class="guia">
     <ol class="lista">
       <li lang="es">Descarga <a href="https://github.com/NaGaa95/sphaira/releases/latest"><code>sphaira.zip</code></a> y copia <code>sphaira.nro</code> en la carpeta <code>switch</code> de la microSD.</li>
       <li lang="en">Download <a href="https://github.com/NaGaa95/sphaira/releases/latest"><code>sphaira.zip</code></a> and copy <code>sphaira.nro</code> into the <code>switch</code> folder of the microSD card.</li>
-      <li lang="es">Abre el menú homebrew manteniendo <kbd>R</kbd>, como siempre, y entra en Sphaira.</li>
-      <li lang="en">Open the homebrew menu holding <kbd>R</kbd>, as usual, and go into Sphaira.</li>
+      <li lang="es">Abre el menú homebrew manteniendo <span class="junto"><kbd>R</kbd>,</span> como siempre, y entra en Sphaira.</li>
+      <li lang="en">Open the homebrew menu holding <span class="junto"><kbd>R</kbd>,</span> as usual, and go into Sphaira.</li>
       <li lang="es">En la lista, ponte sobre Freekstyle, pulsa <kbd class="r">X</kbd> y elige <strong>Instalar Forwarder</strong>.</li>
       <li lang="en">In the list, highlight Freekstyle, press <kbd class="r">X</kbd> and choose <strong>Install Forwarder</strong>.</li>
       <li lang="es">Si dice que la instalación está deshabilitada, elige <strong>Habilitar</strong>.</li>
@@ -190,7 +211,7 @@
       <li lang="en">Choose <strong>Create Forwarder</strong>. The icon is now on the HOME menu.</li>
     </ol>
     <div class="bandera">
-      <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><path d="M8 5v40" stroke="#000" stroke-width="4" stroke-linecap="round"/><path d="M10 7c8-5 14 5 24 1 3-1 5-2 8-3v21c-3 1-5 2-8 3-10 4-16-6-24-1Z" fill="#FFC800" stroke="#000" stroke-width="2.5" stroke-linejoin="round"/></svg>
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3 1.800 20.500h20.400Z" fill="#FFC800" stroke="#000" stroke-width="1.600" stroke-linejoin="round"/><path d="M12 9.500v5M12 17.300v.01" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg>
       <p lang="es">Sphaira avisa de que instalar apps puede terminar en un bloqueo de Nintendo (ban). Este paso es opcional: el juego funciona igual desde el menú homebrew.</p>
       <p lang="en">Sphaira warns that installing apps can lead to a ban from Nintendo. This step is optional: the game works just the same from the homebrew menu.</p>
     </div>
@@ -202,9 +223,8 @@
 <section class="hoja mandosj" id="controles">
   <div class="cabeza">
     <h2><span lang="es">Controles</span><span lang="en">Controls</span></h2>
-    <p lang="es">El juego los enseña en la pantalla de carga, con los botones de la Switch.</p>
-    <p lang="en">The game shows them on the loading screen, with the Switch buttons.</p>
   </div>
+  <figure class="captura"><img src="img/carga.webp" width="1280" height="720" loading="lazy" alt="" data-alt-es="Pantalla de carga del juego, con una consola y lo que hace cada botón." data-alt-en="The game’s loading screen, with a console and what each button does."><figcaption><span lang="es">Así los enseña el juego mientras carga la pista.</span><span lang="en">This is how the game shows them while the track loads.</span></figcaption></figure>
   <table>
     <tr><th scope="row"><kbd class="palo"><span class="oculto" lang="es">Palanca izquierda</span><span class="oculto" lang="en">Left stick</span></kbd> <span class="o"><span lang="es">o cruceta</span><span lang="en">or D-pad</span></span></th><td><span lang="es">Girar, y moverte por los menús</span><span lang="en">Steer, and move through the menus</span></td></tr>
     <tr><th scope="row"><kbd class="r">B</kbd></th><td><span lang="es">Acelerar, y aceptar en los menús</span><span lang="en">Accelerate, and confirm in the menus</span></td></tr>
@@ -261,7 +281,7 @@
     <h2><span lang="es">El port es de código abierto</span><span lang="en">The port is open source</span></h2>
     <p class="acciones">
       <a class="boton blanco" href="https://github.com/AlexMonroy69/Freekstyle-NX"><span lang="es">Ver el código</span><span lang="en">See the code</span></a>
-      <a class="boton hueco" href="https://github.com/AlexMonroy69/Freekstyle-NX/blob/main/documentacion/TECNICO.md"><span lang="es">Notas técnicas</span><span lang="en">Technical notes (Spanish)</span></a>
+      <a class="boton claro" href="https://github.com/AlexMonroy69/Freekstyle-NX/blob/main/documentacion/TECNICO.md"><span lang="es">Notas técnicas</span><span lang="en">Technical notes (Spanish)</span></a>
     </p>
   </div>
   <div class="ley">
@@ -276,11 +296,10 @@
 </main>
 
 <footer>
-  <p class="firma"><img src="img/placa.svg" alt="" width="40" height="38"><span lang="es">Hecho por Alex Monroy</span><span lang="en">Made by Alex Monroy</span></p>
+  <p class="firma"><img src="img/placa.svg" alt="" width="38" height="36"><span lang="es">Hecho por Alex Monroy</span><span lang="en">Made by Alex Monroy</span></p>
   <p class="redes">
     <a href="https://www.tiktok.com/@alex_monroy699">TikTok</a>
     <a href="https://github.com/AlexMonroy69">GitHub</a>
-    <a href="#zip"><span lang="es">Volver arriba</span><span lang="en">Back to top</span></a>
   </p>
 </footer>
 <script src="js/pagina.js"></script>

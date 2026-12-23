@@ -4,20 +4,21 @@
   const raiz = document.documentElement, menu = document.getElementById('menu'), abre = document.getElementById('abre');
   const enlaces = Array.from(menu.querySelectorAll('a[href^="#"]'));
   const secciones = enlaces.map((a) => document.querySelector(a.getAttribute('href')));
-  const ancho = matchMedia('(min-width: 1081px)');
+  const ancho = matchMedia('(min-width: 1121px)');
 
   // ---------- marcador ----------
-  let actual = -1;
+  let actual = -2;
   function marca(forzar) {
     const linea = innerHeight * 0.38, fin = innerHeight + scrollY >= document.body.scrollHeight - 4;
-    let i = 0;
+    let i = -1;
     secciones.forEach((s, k) => { if (s.getBoundingClientRect().top <= linea) i = k; });
     if (fin) i = secciones.length - 1;
     if (i === actual && !forzar) return;
     actual = i;
     enlaces.forEach((a, k) => { if (k === i) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
-    menu.style.setProperty('--x', enlaces[i].offsetLeft + 'px');
-    menu.style.setProperty('--ancho', enlaces[i].offsetWidth + 'px');
+    const a = enlaces[i];
+    menu.style.setProperty('--ancho', a && a.offsetWidth ? a.offsetWidth - 27 + 'px' : 0); // 27: el margen de los lados del enlace
+    if (a) menu.style.setProperty('--x', a.offsetLeft + 13.5 + 'px');
   }
   let pendiente = false;
   addEventListener('scroll', () => { if (!pendiente) { pendiente = true; requestAnimationFrame(() => { pendiente = false; marca(); }); } }, { passive: true });

@@ -8,64 +8,38 @@
   const raton = matchMedia('(hover: hover) and (pointer: fine)'); // en el móvil no se arrastran archivos
   let publicada = null; // versión del port que hay en la página; '' si todavía no hay ninguna
 
+  // En inglés; los demás idiomas están en idiomas/XX.js, en «taller», con las mismas claves
   const TEXTOS = {
-    es: {
-      titulo: 'Crea tu ZIP', tituloVa: 'Armando tu ZIP', tituloListo: 'Tu ZIP está listo', tituloPort: 'Tu actualización está lista', tituloBien: 'Tu disco sirve', tituloFallo: 'Ese archivo no sirve',
-      disco: 'Tu ISO', port: 'El port', zip: 'Tu ZIP', nro: 'El .nro', pronto: 'Pronto', mirando: 'Mirando…', noSirve: 'No sirve',
-      elegir: 'Elegir el ISO', comprobar: 'Comprobar mi ISO', otro: 'Elegir otro archivo', cancelar: 'Cancelar',
-      nada: 'Elige el ISO de tu disco. La página lo comprueba, le junta el port y te da el ZIP para la microSD.',
-      nadaRaton: 'Elige el ISO de tu disco o suéltalo aquí. La página lo comprueba, le junta el port y te da el ZIP para la microSD.',
-      nadaSinPort: 'La descarga se abre cuando termine la última prueba en la consola. Mientras tanto puedes comprobar si tu ISO sirve.',
-      suelta: 'Suelta el ISO aquí.',
-      pasoDisco: 'Mirando qué disco es.', pasoPort: 'Bajando el port y abriéndolo con tu disco.', pasoZip: 'Juntando los archivos del juego. No cierres esta página.',
-      fin: (d) => `${d.nombre}, con ${d.archivos} archivos. Guárdalo y descomprímelo en la carpeta switch de la microSD.`,
-      finSolo: (d) => `Es la versión ${d.version}. Copia ${d.nombre} encima del que tienes en switch/freekstyle.`,
-      guardar: (d) => `Guardar ${d.solo ? d.nombre : 'el ZIP'} (${d.tam})`,
-      sinPort: 'Es Freekstyle europeo y está completo. Cuando el port esté publicado, el ZIP saldrá aquí mismo.',
-      comprimido: 'Está comprimido. Descomprímelo y elige el .iso que lleva dentro.',
-      otroFormato: 'Es una imagen CSO, ZSO o CHD. Conviértela a ISO y vuelve a elegirla.',
-      noEsIso: 'No es la imagen ISO de un disco. Si la tienes en .bin y .cue, conviértela a .iso.',
-      noEsDePs2: 'Es un ISO, pero no de un juego de PS2.',
-      otraVersion: (d) => `Ese disco es ${d.cual}. El port solo funciona con Freekstyle europeo (PAL), SLES-50753.`,
-      modificado: 'Es Freekstyle europeo, pero el ejecutable está modificado o dañado. Vuelve a sacar el ISO de tu disco, sin parches.',
-      incompleto: (d) => `Al ISO le faltan ${d.faltan.length} archivos del juego, empezando por ${d.faltan[0]}. Vuelve a sacarlo de tu disco.`,
-      tituloRed: 'No se pudo terminar',
-      sinRed: 'El port no se pudo bajar. Revisa la conexión y vuelve a elegir el ISO.',
-      portRoto: 'El port se bajó mal. Recarga la página y vuelve a elegir el ISO.',
-      noSeLee: 'El navegador no pudo leer el archivo entero. Si está en una unidad externa, cópialo al equipo y elígelo desde ahí.',
-      otroFallo: (d) => `Algo falló, y no parece cosa de tu disco: ${d}. Abre un aviso en GitHub con ese texto.`
-    },
-    en: {
-      titulo: 'Make your ZIP', tituloVa: 'Making your ZIP', tituloListo: 'Your ZIP is ready', tituloPort: 'Your update is ready', tituloBien: 'Your disc works', tituloFallo: 'That file won’t work',
-      disco: 'Your ISO', port: 'The port', zip: 'Your ZIP', nro: 'The .nro', pronto: 'Soon', mirando: 'Checking…', noSirve: 'Won’t work',
-      elegir: 'Choose the ISO', comprobar: 'Check my ISO', otro: 'Choose another file', cancelar: 'Cancel',
-      nada: 'Choose the ISO of your disc. This page checks it, adds the port and gives you the ZIP for the microSD card.',
-      nadaRaton: 'Choose the ISO of your disc or drop it here. This page checks it, adds the port and gives you the ZIP for the microSD card.',
-      nadaSinPort: 'Downloads open once the last test on the console is done. In the meantime you can check whether your ISO works.',
-      suelta: 'Drop the ISO here.',
-      pasoDisco: 'Checking which disc this is.', pasoPort: 'Downloading the port and opening it with your disc.', pasoZip: 'Putting the game files together. Don’t close this page.',
-      fin: (d) => `${d.nombre}, with ${d.archivos} files. Save it and unzip it in the switch folder of your microSD card.`,
-      finSolo: (d) => `This is version ${d.version}. Copy ${d.nombre} over the one in switch/freekstyle.`,
-      guardar: (d) => `Save ${d.solo ? d.nombre : 'the ZIP'} (${d.tam})`,
-      sinPort: 'It is European Freekstyle, and it is complete. Once the port is published, your ZIP will come out right here.',
-      comprimido: 'It is compressed. Extract it and choose the .iso inside.',
-      otroFormato: 'It is a CSO, ZSO or CHD image. Convert it to ISO and choose it again.',
-      noEsIso: 'It is not the ISO image of a disc. If yours is a .bin and .cue pair, convert it to .iso.',
-      noEsDePs2: 'It is an ISO, but not of a PS2 game.',
-      otraVersion: (d) => `That disc is ${d.cual}. The port only works with European (PAL) Freekstyle, SLES-50753.`,
-      modificado: 'It is European Freekstyle, but its executable is modified or damaged. Dump your disc again, without patches.',
-      incompleto: (d) => `The ISO is missing ${d.faltan.length} game files, starting with ${d.faltan[0]}. Dump your disc again.`,
-      tituloRed: 'It could not be finished',
-      sinRed: 'The port could not be downloaded. Check your connection and choose the ISO again.',
-      portRoto: 'The port did not download correctly. Reload the page and choose the ISO again.',
-      noSeLee: 'The browser could not read the whole file. If it is on an external drive, copy it to your device and choose it from there.',
-      otroFallo: (d) => `Something failed, and it does not look like your disc: ${d}. Please open an issue on GitHub with that text.`
-    }
+    gb: 'GB', mb: 'MB',
+    titulo: 'Make your ZIP', tituloVa: 'Making your ZIP', tituloListo: 'Your ZIP is ready', tituloPort: 'Your update is ready', tituloBien: 'Your disc works', tituloFallo: 'That file won’t work',
+    disco: 'Your ISO', port: 'The port', zip: 'Your ZIP', nro: 'The .nro', pronto: 'Soon', mirando: 'Checking…', noSirve: 'Won’t work',
+    elegir: 'Choose the ISO', comprobar: 'Check my ISO', otro: 'Choose another file', cancelar: 'Cancel',
+    nada: 'Choose the ISO of your disc. This page checks it, adds the port and gives you the ZIP for the microSD card.',
+    nadaRaton: 'Choose the ISO of your disc or drop it here. This page checks it, adds the port and gives you the ZIP for the microSD card.',
+    nadaSinPort: 'Downloads open once the last test on the console is done. In the meantime you can check whether your ISO works.',
+    suelta: 'Drop the ISO here.',
+    pasoDisco: 'Checking which disc this is.', pasoPort: 'Downloading the port and opening it with your disc.', pasoZip: 'Putting the game files together. Don’t close this page.',
+    fin: (d) => `${d.nombre}, with ${d.archivos} files. Save it and unzip it in the switch folder of your microSD card.`,
+    finSolo: (d) => `This is version ${d.version}. Copy ${d.nombre} over the one in switch/freekstyle.`,
+    guardar: (d) => `Save ${d.solo ? d.nombre : 'the ZIP'} (${d.tam})`,
+    sinPort: 'It is European Freekstyle, and it is complete. Once the port is published, your ZIP will come out right here.',
+    comprimido: 'It is compressed. Extract it and choose the .iso inside.',
+    otroFormato: 'It is a CSO, ZSO or CHD image. Convert it to ISO and choose it again.',
+    noEsIso: 'It is not the ISO image of a disc. If yours is a .bin and .cue pair, convert it to .iso.',
+    noEsDePs2: 'It is an ISO, but not of a PS2 game.',
+    otraVersion: (d) => `That disc is ${d.cual}. The port only works with European (PAL) Freekstyle, SLES-50753.`,
+    modificado: 'It is European Freekstyle, but its executable is modified or damaged. Dump your disc again, without patches.',
+    incompleto: (d) => `The ISO is missing ${d.faltan.length} game files, starting with ${d.faltan[0]}. Dump your disc again.`,
+    tituloRed: 'It could not be finished',
+    sinRed: 'The port could not be downloaded. Check your connection and choose the ISO again.',
+    portRoto: 'The port did not download correctly. Reload the page and choose the ISO again.',
+    noSeLee: 'The browser could not read the whole file. If it is on an external drive, copy it to your device and choose it from there.',
+    otroFallo: (d) => `Something failed, and it does not look like your disc: ${d}. Please open an issue on GitHub with that text.`
   };
-  const idioma = () => document.documentElement.lang === 'es' ? 'es' : 'en';
-  const t = (clave, datos) => { const v = TEXTOS[idioma()][clave]; return typeof v === 'function' ? v(datos) : v; };
+  const idioma = () => document.documentElement.lang;
+  const t = (clave, datos) => { const d = IDIOMAS[document.documentElement.dataset.idioma], v = d && d.taller && d.taller[clave] || TEXTOS[clave]; return typeof v === 'function' ? v(datos) : v; };
   const numero = (v, dec) => v.toLocaleString(idioma(), { minimumFractionDigits: dec, maximumFractionDigits: dec });
-  const pesa = (n) => n >= 1e9 ? numero(n / 1e9, 2) + ' GB' : numero(n / 1e6, 1) + ' MB';
+  const pesa = (n) => n >= 1e9 ? numero(n / 1e9, 2) + '\u00a0' + t('gb') : numero(n / 1e6, 1) + '\u00a0' + t('mb');
 
   // ---------- pintar ----------
   // Cada pieza: espera (todavía no toca), ahora (con el aro del progreso), bien, mal o lista (está, sin más)
@@ -79,8 +53,8 @@
   function pinta() {
     const e = estado, fase = e.fase, trabaja = fase === 'disco' || fase === 'port' || fase === 'zip';
     const discoBien = !!e.region, soloFaltaElPort = fase === 'fallo' && e.codigo === 'sinPort';
-    const ajeno = fase === 'fallo' && !soloFaltaElPort && (discoBien && e.codigo !== 'incompleto' || ['sinRed', 'portRoto', 'noSeLee', 'otro'].includes(e.codigo) || !TEXTOS.es[e.codigo]);
-    const parte = (p) => numero(Math.floor((p || 0) * 100), 0) + ' %';
+    const ajeno = fase === 'fallo' && !soloFaltaElPort && (discoBien && e.codigo !== 'incompleto' || ['sinRed', 'portRoto', 'noSeLee', 'otro'].includes(e.codigo) || !TEXTOS[e.codigo]);
+    const parte = (p) => (Math.floor((p || 0) * 100) / 100).toLocaleString(idioma(), { style: 'percent' });
     taller.dataset.estado = soloFaltaElPort ? 'bien' : fase;
     taller.setAttribute('aria-busy', trabaja);
     for (const c of ['disco', 'port', 'zip']) piezas[c].querySelector('b').textContent = t(c === 'zip' && e.solo ? 'nro' : c);
@@ -105,7 +79,7 @@
       : fase === 'listo' ? t(e.solo ? 'finSolo' : 'fin', e)
       : fase === 'nada' ? t(publicada === '' ? 'nadaSinPort' : raton.matches ? 'nadaRaton' : 'nada')
       : trabaja ? t({ disco: 'pasoDisco', port: 'pasoPort', zip: 'pasoZip' }[fase])
-      : TEXTOS.es[e.codigo] ? t(e.codigo, e.datos) : t('otroFallo', e.detalle);
+      : TEXTOS[e.codigo] ? t(e.codigo, e.datos) : t('otroFallo', e.detalle);
     if (aviso.textContent !== texto) aviso.textContent = texto;
 
     elegir.hidden = trabaja || fase === 'listo' || soloFaltaElPort;

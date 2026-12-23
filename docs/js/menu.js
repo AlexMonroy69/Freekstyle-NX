@@ -4,7 +4,7 @@
   const raiz = document.documentElement, menu = document.getElementById('menu'), abre = document.getElementById('abre');
   const enlaces = Array.from(menu.querySelectorAll('a[href^="#"]'));
   const secciones = enlaces.map((a) => document.querySelector(a.getAttribute('href')));
-  const ancho = matchMedia('(min-width: 1121px)');
+  const ancho = matchMedia('(min-width: 1240px)');
 
   // ---------- marcador ----------
   let actual = -2;
@@ -40,28 +40,34 @@
   ancho.addEventListener('change', () => panel(false));
 
   // ---------- idioma ----------
-  const TITULOS = { es: 'Freekstyle NX: el juego de PS2, nativo en tu Switch', en: 'Freekstyle NX: the PS2 game, native on your Switch' };
-  const botones = Array.from(document.querySelectorAll('[data-idioma]'));
+  // El inglés viene escrito en la página y se guarda antes de traducir; los demás están en idiomas/XX.js
+  const botones = Array.from(document.querySelectorAll('[data-idioma]')).filter((b) => b !== raiz);
+  const SITIOS = [['t', (e) => e.innerHTML, (e, v) => { e.innerHTML = v; }], ['alt', (e) => e.alt, (e, v) => { e.alt = v; }], ['aria', (e) => e.getAttribute('aria-label'), (e, v) => e.setAttribute('aria-label', v)]];
+  const ingles = { codigo: 'en', titulo: document.title, descripcion: document.querySelector('meta[name=description]').content, pagina: {} };
+  for (const [dato, lee] of SITIOS) for (const e of document.querySelectorAll('[data-' + dato + ']')) ingles.pagina[e.dataset[dato]] = lee(e);
   function textos() {
-    const i = raiz.lang;
-    document.title = TITULOS[i];
+    const i = raiz.dataset.idioma, d = i === 'en' ? ingles : IDIOMAS[i];
+    if (!d) { raiz.dataset.idioma = 'en'; return textos(); } // no llegó: se queda en inglés
+    raiz.lang = d.codigo;
+    document.title = d.titulo;
+    document.querySelector('meta[name=description]').content = d.descripcion;
+    for (const [dato, , pon] of SITIOS) for (const e of document.querySelectorAll('[data-' + dato + ']')) { const v = d.pagina[e.dataset[dato]]; pon(e, v === undefined ? ingles.pagina[e.dataset[dato]] : v); }
     for (const b of botones) b.setAttribute('aria-pressed', b.dataset.idioma === i);
-    for (const e of document.querySelectorAll('[data-aria-es]')) e.setAttribute('aria-label', e.getAttribute('data-aria-' + i));
-    for (const e of document.querySelectorAll('[data-alt-es]')) e.alt = e.getAttribute('data-alt-' + i);
+    raiz.classList.remove('traduce');
+    marca(true);
+    dispatchEvent(new Event('idioma')); // pagina.js vuelve a escribir el taller
   }
   for (const b of botones) b.addEventListener('click', () => {
-    if (raiz.lang === b.dataset.idioma) return;
-    raiz.lang = b.dataset.idioma;
-    try { localStorage.setItem('idioma', raiz.lang); } catch (e) {}
-    textos();
-    marca(true);
-    dispatchEvent(new Event('idioma')); // pagina.js vuelve a escribir la pizarra
+    const i = b.dataset.idioma;
+    if (raiz.dataset.idioma === i) return;
+    try { localStorage.setItem('idioma', i); } catch (e) {}
+    traeIdioma(i, () => { raiz.dataset.idioma = i; textos(); });
   });
 
   // ---------- comparación ----------
   const compara = document.getElementById('compara'), rango = compara.querySelector('input');
   rango.addEventListener('input', () => compara.style.setProperty('--x', rango.value + '%'));
 
-  textos();
-  marca(true);
+  if (raiz.dataset.idioma === 'en' || IDIOMAS[raiz.dataset.idioma]) textos();
+  else { marca(true); traeIdioma(raiz.dataset.idioma, textos); } // todavía viene de camino
 })();

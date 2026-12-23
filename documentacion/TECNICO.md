@@ -74,8 +74,8 @@ Hace falta devkitPro con `switch-dev switch-sdl2 switch-mesa switch-glad switch-
 En la Switch el runtime usa raylib sobre SDL2 + EGL/OpenGL de Mesa (nouveau). Lo propio de la plataforma está en `ps2xRuntime/src/lib/fk_platform.cpp`:
 - registro en `switch/freekstyle/ultima-partida.log` (se confirma en la microSD cada medio segundo) y `fallo.txt` con registros y pila relativos al `.nro` si el programa se cae;
 - `opciones.txt` en la misma carpeta: una variable por línea (`FK_PROF=1`, `FK_VSYNC=1`...);
-- hilos con pila de 8 MB (`--wrap=pthread_create`), EE y paquetes GIF en el núcleo 0, VU1 en el 1, GS en el 2 (prioridad 0x3B, la única con reparto de turnos; si el sistema deja el núcleo 3, los paquetes GIF van allí);
-- CPU a 1785 MHz mientras el juego está abierto (`FK_CPU_MHZ=0` la deja a 1020);
+- hilos con pila de 8 MB (`--wrap=pthread_create`), EE en el núcleo 0, VU1 en el 1, GS y paquetes GIF en el 2, con prioridades 56, 57, 58 y 59 en ese orden (`FK_PRIORIDADES`);
+- CPU a 1785 MHz y GPU a 460 como mínimo mientras el juego está abierto (`FK_CPU_MHZ=0` y `FK_GPU_MHZ=0` las dejan como estén);
 - un solo hilo usa OpenGL: el del GS dibuja y presenta en pantalla (Mesa nouveau no aguanta dos hilos con contextos a la vez); `FK_SWITCH_PRESENTAR=principal` vuelve al sistema anterior;
 - sonido por SDL2 (miniaudio no tiene salida para la Switch);
 - L3 + R3 guarda una captura del cuadro en `switch/freekstyle/capturas/` (la captura del sistema no funciona con homebrew).
@@ -86,15 +86,20 @@ En la Switch el runtime usa raylib sobre SDL2 + EGL/OpenGL de Mesa (nouveau). Lo
 | `FK_ASPECT` | `16:9` | `4:3` para la proporción original |
 | `FK_VSYNC` | `0` | `1` espera al refresco de la pantalla (sin cortes, pero frena el GS) |
 | `FK_CPU_MHZ` | `1785` | `0` = frecuencia de serie |
+| `FK_GPU_MHZ` | `460` | Mínimo de la GPU; `0` = la del sistema |
+| `FK_ESCALA` | `auto` | Resolución en portátil, en puntos por cada punto de la PS2: `2x3`, `2x2`, `1x3`, `1x2`; `0` = la original |
+| `FK_ESCALA_TV` | `auto` | Lo mismo en el dock, hasta `3x4` |
+| `FK_PROGRAMAS` | `2` al agrandar, `1` si no | `0` = el shader general para todo |
+| `FK_BOTONES` | `1` | `0` = los botones de PlayStation |
 | `FK_GS_FRONTEND_THREAD` | `1` | Paquetes GIF en su propio hilo (núcleo del GS) |
 | `FK_PROF` | `1` | Tiempos cada 100 vsyncs en el registro |
 | `FK_SWITCH_PRESENTAR` | — | `principal` = presentar desde el hilo principal (sistema antiguo) |
 | `FK_SWITCH_PANTALLA_GPU` | `1` | `0` = el cuadro siempre por la CPU; `comprobar` = compara uno de cada 30 cuadros sacados de la GPU con la CPU |
 | `FK_VIF_EN_EE` | `1` | `0` = el VIF1 se decodifica en el hilo de VU1, como antes |
-| `FK_VU_RAPIDO` | `0` | `1` = microcódigo de VU traducido en **modo rápido**: sin la normalización de floats de la PS2 hecha a mano (los desnormales los pone a cero la FPU y el exponente 255 se sigue corrigiendo). ≈ 20 % menos instrucciones en la VU; solo cambia el resultado en casos límite de MADD/MSUB (ver `VU1AotMath` en `ps2_vu1_aot.h`). Con `FK_VU_AOT_CHECK` saldrán esas diferencias |
+| `FK_VU_RAPIDO` | `1` en Switch, `0` en PC | `1` = microcódigo de VU traducido en **modo rápido**: sin la normalización de floats de la PS2 hecha a mano (los desnormales los pone a cero la FPU y el exponente 255 se sigue corrigiendo). ≈ 20 % menos instrucciones en la VU; solo cambia el resultado en casos límite de MADD/MSUB (ver `VU1AotMath` en `ps2_vu1_aot.h`). Con `FK_VU_AOT_CHECK` saldrán esas diferencias |
 | `FK_PERFIL_VU` | `0` | `1` = en cada informe de `FK_PROF`, los bloques traducidos de VU1/VU0 que más tiempo gastan (`[fk-perfil-vu]`: pc, ms/vsync, llamadas, ns por llamada) |
-| `FK_PERFIL` | `1` en Switch | Perfil por muestreo de los hilos de trabajo: cada milisegundo se para un instante uno (EE, VU1, GS, GIF) y se apunta dónde está (pc, lr y los marcos de la pila). Cada 20 s se añade a `perfil.bin` en la carpeta del juego; `tools/perfil_switch.py perfil.bin ps2EntryRunner.elf` dice por ventana qué funciones gastan el tiempo (hace falta el `.elf` de la misma compilación). `0` lo apaga |
-| `FK_NUCLEOS` | `0,1,2,0` | Núcleo de cada hilo de trabajo: EE, VU1, GS y paquetes GIF (el GIF va al 3 si el sistema lo deja). Su tiempo de CPU sale en `[fk-hilos]` |
+| `FK_PERFIL` | `0` | Perfil por muestreo de los hilos de trabajo: cada milisegundo se para un instante uno (EE, VU1, GS, GIF) y se apunta dónde está (pc, lr y los marcos de la pila). Cada 20 s se añade a `perfil.bin` en la carpeta del juego; `tools/perfil_switch.py perfil.bin ps2EntryRunner.elf` dice por ventana qué funciones gastan el tiempo (hace falta el `.elf` de la misma compilación). `0` lo apaga |
+| `FK_NUCLEOS` | `0,1,2,2` | Núcleo de cada hilo de trabajo: EE, VU1, GS y paquetes GIF. Su tiempo de CPU sale en `[fk-hilos]` |
 
 ## Estado actual
 
@@ -137,6 +142,30 @@ Con el rasterizador por CPU la carrera a todo detalle cuesta ≈ 160 ms de CPU p
 - Si no hay OpenGL 3.3 (o no se puede crear el contexto) avisa con `[fk-gpu]` y sigue por CPU. Si el OpenGL que hay es por software (`llvmpipe`) también sigue por CPU, que con varios hilos va más rápido (`FK_GS_GPU=forzar` lo usa igualmente).
 - **WSL2:** Mesa puede quedarse en `llvmpipe` aunque exista `/dev/dxg`. Para usar la tarjeta: `GALLIUM_DRIVER=d3d12 MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA` delante del comando (en portátiles con gráfica integrada, el nombre elige la NVIDIA). Se comprueba con `glxinfo -B` (paquete `mesa-utils`).
 - Los vértices y los uniformes van a búferes en anillo que se escriben con `glMapBufferRange(..., UNSYNCHRONIZED)`: con `glBufferSubData` el controlador esperaba a la GPU antes de cada dibujo (en `llvmpipe`, 26 → 0,1 ms por cuadro solo en uniformes).
+
+## Diciembre de 2026: 50 cuadros por segundo y más resolución
+
+La versión de octubre iba en la Switch a 12–18 cuadros por segundo en carrera. Esta ronda la llevó a los 50 de la versión PAL y subió la resolución. Los cambios van por caminos nuevos al lado de los de siempre: lo que un camino nuevo no conoce lo sigue haciendo el viejo, y casi todos se pueden apagar con una variable para comparar los dos.
+
+| Parte | Qué cambia | Archivos | Para volver a lo de antes |
+|---|---|---|---|
+| Programas de VU1 | Las regiones con bucles se traducen con los tiempos de las tuberías ya resueltos: dentro no quedan marcas, condiciones ni despachador | `tools/vu1aot_estatico.inc`, `ps2_vu1_aot.h` | `FK_VU_ESTATICAS=0` |
+| Programas de VU0 | Cada programa que llama el EE es una función que trabaja sobre los registros del contexto, sin copiarlos de ida y vuelta | `ps2_vu0_directo.h`, `vu/ps2_vu0_directo.cpp` | `FK_VU0_DIRECTO=0` |
+| VIF1 | El hilo de la VU1 recibe los datos tal como llegan y los descomprime en su sitio | `ps2_vif1_directo.cpp` | `FK_VIF_DIRECTO=0` |
+| Paquetes GIF | Cada vértice se convierte una vez y pasa al GS en bloques de 64 KB ya listos para la GPU | `gs/fk_gif_directo.cpp`, `gs/fk_tandas.h` | `FK_GIF_RAPIDO=0` |
+| Dibujo | Triángulos por índices, paletas recordadas por su contenido y tandas que solo se cortan cuando los triángulos se pisan de verdad | `gs/fk_gs_directo.inc`, `gs/fk_solapes.h` | `FK_GS_INDICES=0`, `FK_GS_PALETAS=0`, `FK_GS_SOLAPES=0`, `FK_GS_UNIFORMES=0` |
+| Lecturas de la Z | Se copian con un shader de cálculo y se recogen después, sin parar a la GPU | `gs/gs_gpu_backend.cpp` | `FK_GS_GPU_ZCALC=0` |
+| Shaders | Un programa a medida por cada tipo de dibujo, en lugar de uno que lo pregunta todo en cada punto | `gs/fk_programas.inc`, `gs/fk_claves.h` | `FK_PROGRAMAS=0` |
+| Resolución | Los búferes del juego se hacen más grandes por debajo del dibujador, y la escala sube o baja según lo que trabaja la GPU | `gs/fk_escala.cpp`, `gs/fk_escala_auto.inc`, `gs/fk_ritmo.h` | `FK_ESCALA=0` |
+| Películas | Las órdenes de la IPU que salen miles de veces por cuadro se hacen de una vez, y mientras dura una película el tiempo del juego va con el reloj real: así el sonido no se corta | `ps2_ipu_directa.cpp`, `fk_peli_nucleo.h` | `FK_PELI_DIRECTA=0`, `FK_PELI_RELOJ=0` |
+| Botones | Iconos de la Switch en los menús y en la carrera, y una consola con sus controles en la pantalla de carga. Los dibujos son del proyecto; los del juego se reconocen por su huella | `gs/fk_botones.cpp`, `gs/fk_consola.inc` | `FK_BOTONES=0` |
+| IOP y sonido | Ráfagas de instrucciones que solo tocan registros y RAM, y mezcla de la SPU2 por lotes | `ps2xIOP/src/emulator/core/iop_rafaga.h`, `iop_spu2_lotes.*` | — |
+| Consola | EE en el núcleo 0, VU1 en el 1, GS y paquetes GIF en el 2, cada uno con su prioridad; la GPU no baja de 460 MHz | `fk_platform.cpp` | `FK_NUCLEOS`, `FK_PRIORIDADES`, `FK_GPU_MHZ=0` |
+
+- **El mismo código en el PC y en la consola.** Los caminos nuevos están escritos con NEON, que es lo que tiene la Switch. En el PC se usa `include/runtime/fk_neon.h`, que hace las mismas operaciones con los vectores de GCC y da los mismos resultados: lo que se prueba en el PC es lo que corre en la consola.
+- **Escalas.** El juego dibuja 512×256. En portátil se llega a 2×3 (1024×768) y en el dock a 3×4 (1536×1024). Con `auto` se empieza por la más alta; si la GPU se pasa del tiempo de un cuadro se baja al escalón en el que cabe, y se vuelve a subir cuando lleva un rato holgada.
+- **Lo que no es exacto.** Al agrandar se usan los programas rápidos (`FK_PROGRAMAS=2`), en los que el color puede diferir en un nivel o dos de 255. A la resolución original se usan los exactos.
+- **Registro.** `ultima-partida.log` lleva cada diez segundos la escala, lo que tarda la GPU, lo ocupado que está cada núcleo y lo que han hecho los caminos directos. Es lo que hay que adjuntar en un aviso.
 
 ## Problemas resueltos
 
@@ -304,11 +333,11 @@ Variables de entorno del runtime parcheado:
 ## Hoja de ruta
 
 1. ~~Front-end / menú~~ (hecho, con el piloto en 3D animado y texturizado en la selección).
-2. **Carrera completa**: ya se corre con los pilotos; faltan las motos y probar trucos/boost.
+2. ~~**Carrera completa**~~ (hecho). Falta comprobar todas las pistas y pilotos.
 3. ~~**Audio por altavoz**~~ (hecho: SPU2 emulada con reverberación). La SPU2 genera las muestras al ritmo del juego emulado; si el PC no llega a 20 ms por cuadro salen menos de 48000 por segundo y la salida **estira el audio sin cambiar el tono** (WSOLA, como el SoundTouch de PCSX2) según el ritmo al que llegan las muestras, para no dejar huecos (probado sin cortes hasta el 40 % de velocidad; a esa velocidad la música suena más lenta). En WSL2 hace falta el cliente de PulseAudio (`sudo apt install libpulse0`); al arrancar, `[fk-audio]` dice si hay dispositivo.
 4. **Rendimiento:** ~~traducción estática del microcódigo VU1/VU0 a C++~~ (hecha y validada contra el intérprete); ~~GS en su hilo con rasterizado en varios hilos~~; **dibujador del GS por GPU** hecho (`FK_GS_GPU=1`, en pruebas). Falta medirlo en PC reales y, si va bien, dejarlo por defecto; después, presentar el cuadro sin pasar por la CPU.
-5. **Switch:** ~~compilar el runtime con devkitPro y generar el `.nro`~~ (hecho: arranca, llega al menú y a la carrera). Falta: texturas que salen desordenadas (en prueba el cambio de paletas a una textura), rendimiento (≈ 12–18 cuadros/s en carrera; la VU1 es el cuello de botella) y comprobar los Joy-Con. Ver `NOTAS-PORT.md`.
-6. **Instalador.** Herramienta que lee el ISO del usuario, verifica el hash de `SLES_507.53`, recompila y arma la carpeta `switch/freekstyle/` para la SD.
+5. ~~**Switch**~~ (hecho: 50 cuadros por segundo en carrera en portátil, ver «Diciembre de 2026»). Falta comprobar el modo dock.
+6. ~~**Instalador**~~ (hecho: la página de `docs/` lee el ISO en el navegador, comprueba `SLES_507.53` y arma la carpeta `freekstyle` para la microSD).
 
 ## Ejemplo: llegar a la selección de pista sin manos
 

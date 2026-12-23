@@ -8,9 +8,11 @@ Ein nativer Nintendo-Switch-Port von **Freekstyle**, dem Motocross-Spiel für di
 
 Deine Kopie des Spiels bringst du selbst mit. In diesem Repository liegt nichts von der Disc.
 
-| ![Ein Big Air im Monumental Motoplex](docs/img/salto.webp) | ![Fahrerauswahl mit den Tasten der Switch](docs/img/piloto.webp) | ![Der Start bei Grün](docs/img/salida.webp) |
+| ![Der Start bei Grün](docs/img/salida.webp) | ![Der Startbildschirm](docs/img/titulo.webp) | ![Fahrerwahl](docs/img/piloto.webp) |
 |---|---|---|
-| Ein Big Air im Monumental Motoplex | Fahrerauswahl mit den Tasten der Switch | Der Start bei Grün |
+| Der Start bei Grün | Der Startbildschirm | Fahrerwahl |
+| ![Die erste Abfahrt](docs/img/bajada.webp) | ![Ein Big Air](docs/img/salto.webp) | ![Der Absprung](docs/img/vuelo.webp) |
+| Die erste Abfahrt | Ein Big Air | Der Absprung |
 
 ## Stand
 

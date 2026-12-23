@@ -147,7 +147,15 @@ h1 span { display: block; margin-top: 1.1rem; font-size: clamp(1.8rem, 3vw, 2.75
 .falta h3 { margin-top: .9rem; }
 .falta p { margin-top: .25rem; color: var(--gris); }
 
-/* Comparación y capturas: esquinas cortadas y contorno rojo */
+/* Fotos del juego: una grande y ocho pequeñas, con dos esquinas cortadas */
+.galeria { padding-bottom: 0; }
+.mosaico { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.4rem 1.2rem; margin-top: clamp(1.5rem, 2.6vw, 2.2rem); }
+.mosaico figure { display: flex; flex-direction: column; margin: 0; }
+.mosaico figure:first-child { grid-area: span 2 / span 2; }
+.mosaico figure:first-child img { flex: 1; min-height: 0; }
+.mosaico figcaption { margin-top: .5rem; }
+
+/* Comparación: esquinas cortadas y contorno rojo */
 .compara { --x: 50%; --k: 5.98%; margin: clamp(1.8rem, 3.4vw, 2.6rem) 0 0; }
 .marco { position: relative; padding: 4px; background: var(--rojo); clip-path: polygon(1.8rem 0, 100% 0, 100% calc(100% - 3rem), calc(100% - 4.4rem) 100%, 0 100%, 0 1.2rem); touch-action: pan-y; }
 .marco img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; user-select: none; }
@@ -159,11 +167,10 @@ h1 span { display: block; margin-top: 1.1rem; font-size: clamp(1.8rem, 3vw, 2.75
 .compara:has(input:focus-visible) { outline: 3px solid var(--blanco); outline-offset: 5px; }
 .compara figcaption { display: flex; justify-content: space-between; gap: 1rem; margin-top: .7rem; font-variant-numeric: tabular-nums; }
 .compara b { color: var(--blanco); font-weight: 740; }
-.tira { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4rem; margin-top: clamp(2rem, 4vw, 3.2rem); }
-.tira figure { margin: 0; }
-.tira img, .captura img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; clip-path: polygon(1.3rem 0, 100% 0, 100% calc(100% - .85rem), calc(100% - 1.3rem) 100%, 0 100%, 0 .85rem); }
+.mosaico img, .captura img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; clip-path: polygon(1.3rem 0, 100% 0, 100% calc(100% - .85rem), calc(100% - 1.3rem) 100%, 0 100%, 0 .85rem); }
+.mosaico figure:first-child img { clip-path: polygon(2rem 0, 100% 0, 100% calc(100% - 1.3rem), calc(100% - 2rem) 100%, 0 100%, 0 1.3rem); }
 figcaption { color: var(--gris); font-size: .97rem; line-height: 1.45; }
-.tira figcaption, .captura figcaption { margin-top: .6rem; }
+.captura figcaption { margin-top: .6rem; }
 
 /* El port frente a la PS2 */
 .port { padding-top: 0; }
@@ -361,9 +368,10 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
   .marco > img:first-child { clip-path: polygon(1rem 0, 100% 0, 100% calc(100% - 1.6rem), calc(100% - 2.4rem) 100%, 0 100%, 0 .7rem); }
   .marco .encima { clip-path: polygon(calc(var(--x) + var(--k)) 0, 100% 0, 100% calc(100% - 1.6rem), calc(100% - 2.4rem) 100%, calc(var(--x) - var(--k)) 100%); }
   .compara figcaption { padding: 0 calc(var(--lado) - .5rem); }
-  .tira { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 84%; gap: .85rem; margin-inline: calc(var(--lado) * -1); padding: 0 var(--lado) .4rem; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--lado); scrollbar-width: none; }
-  .tira::-webkit-scrollbar { display: none; }
-  .tira figure { scroll-snap-align: start; }
+  .mosaico { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem .8rem; }
+  .mosaico figure:first-child { grid-area: auto / span 2; }
+  .mosaico figcaption { margin-top: .35rem; font-size: .92rem; }
+  .mosaico img { clip-path: polygon(.9rem 0, 100% 0, 100% calc(100% - .6rem), calc(100% - .9rem) 100%, 0 100%, 0 .6rem); }
   .frente { font-size: .98rem; }
   .frente thead td { width: 27%; }
   .frente thead th { width: 26%; padding: 0 .6rem .8rem; font-size: 1.24rem; }

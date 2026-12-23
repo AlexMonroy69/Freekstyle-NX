@@ -8,9 +8,11 @@ Port nativo per Nintendo Switch di **Freekstyle**, il gioco di motocross uscito 
 
 La copia del gioco la metti tu. In questo repository non c’è niente del disco.
 
-| ![Un Big Air al Motoplex Monumental](docs/img/salto.webp) | ![La scelta del pilota, con i pulsanti della Switch](docs/img/piloto.webp) | ![La partenza, con la luce verde](docs/img/salida.webp) |
+| ![La partenza, con la luce verde](docs/img/salida.webp) | ![La schermata iniziale](docs/img/titulo.webp) | ![Scegliere il pilota](docs/img/piloto.webp) |
 |---|---|---|
-| Un Big Air al Motoplex Monumental | La scelta del pilota, con i pulsanti della Switch | La partenza, con la luce verde |
+| La partenza, con la luce verde | La schermata iniziale | Scegliere il pilota |
+| ![La prima discesa](docs/img/bajada.webp) | ![Un Big Air](docs/img/salto.webp) | ![Il decollo](docs/img/vuelo.webp) |
+| La prima discesa | Un Big Air | Il decollo |
 
 ## Stato
 

@@ -8,9 +8,11 @@ Port nativo de **Freekstyle**, o jogo de motocross de PlayStation 2 de 2002, par
 
 Você entra com a sua cópia do jogo. Neste repositório não há nada do disco.
 
-| ![Um Big Air no Motoplex Monumental](docs/img/salto.webp) | ![Escolha do piloto, com os botões do Switch](docs/img/piloto.webp) | ![A largada, com a luz verde](docs/img/salida.webp) |
+| ![A largada, com a luz verde](docs/img/salida.webp) | ![A tela inicial](docs/img/titulo.webp) | ![Escolher o piloto](docs/img/piloto.webp) |
 |---|---|---|
-| Um Big Air no Motoplex Monumental | Escolha do piloto, com os botões do Switch | A largada, com a luz verde |
+| A largada, com a luz verde | A tela inicial | Escolher o piloto |
+| ![A primeira descida](docs/img/bajada.webp) | ![Um Big Air](docs/img/salto.webp) | ![A decolagem](docs/img/vuelo.webp) |
+| A primeira descida | Um Big Air | A decolagem |
 
 ## Situação
 

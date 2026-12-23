@@ -22,10 +22,10 @@
 <link rel="alternate" hreflang="de" href="https://alexmonroy69.github.io/Freekstyle-NX/?lang=de">
 <link rel="alternate" hreflang="it" href="https://alexmonroy69.github.io/Freekstyle-NX/?lang=it">
 <link rel="preload" href="fuentes/filo-nx.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="estilo.css?v=14">
+<link rel="stylesheet" href="estilo.css?v=15">
 <script>
   // El idioma, antes de pintar: el del enlace, el que se eligió la última vez o el del navegador. El inglés ya viene en la página.
-  var IDIOMAS = { en: {} }, VERSION = '14';
+  var IDIOMAS = { en: {} }, VERSION = '15';
   function traeIdioma(i, listo) {
     if (IDIOMAS[i]) return listo && listo();
     var s = document.getElementById('idioma-' + i);
@@ -131,6 +131,23 @@
   </div>
 </section>
 
+<section class="hoja galeria">
+  <div class="cabeza">
+    <h2 data-t="galeria">Game screenshots</h2>
+  </div>
+  <div class="mosaico">
+    <figure><img src="img/salida.webp" width="1280" height="720" loading="lazy" alt="The light turns green and the riders take off through the burning gate." data-alt="foto3-alt"><figcaption data-t="foto3">The start, on the green light</figcaption></figure>
+    <figure><img src="img/titulo.webp" width="960" height="540" loading="lazy" alt="The game’s opening screen, with the Freekstyle logo, the list of five languages and the Switch B button." data-alt="f-titulo-alt"><figcaption data-t="f-titulo">The opening screen</figcaption></figure>
+    <figure><img src="img/menu.webp" width="960" height="540" loading="lazy" alt="Main menu in Spanish: circuit, single race, freestyle, freeride, record book and options." data-alt="f-menu-alt"><figcaption data-t="f-menu">The main menu</figcaption></figure>
+    <figure><img src="img/piloto.webp" width="1280" height="720" loading="lazy" alt="Rider selection screen, with Mike Metzger and the Switch Y and A buttons." data-alt="foto2-alt"><figcaption data-t="foto2">Choosing a rider</figcaption></figure>
+    <figure><img src="img/pista.webp" width="960" height="540" loading="lazy" alt="Details of the Monumental Motoplex: a 4 km lap and a 158.5-metre jump." data-alt="f-pista-alt"><figcaption data-t="f-pista">The track details</figcaption></figure>
+    <figure><img src="img/bajada.webp" width="960" height="540" loading="lazy" alt="The rider heads down the first ramp at 99 km/h, between barriers with arrows." data-alt="f-bajada-alt"><figcaption data-t="f-bajada">The first drop</figcaption></figure>
+    <figure><img src="img/salto.webp" width="1280" height="720" loading="lazy" alt="The rider reaches a ramp and the game announces Big Air!" data-alt="foto1-alt"><figcaption data-t="foto1">A Big Air</figcaption></figure>
+    <figure><img src="img/rampa.webp" width="960" height="540" loading="lazy" alt="The rider climbs a huge ramp at 125 km/h." data-alt="f-rampa-alt"><figcaption data-t="f-rampa">Up the big ramp</figcaption></figure>
+    <figure><img src="img/vuelo.webp" width="960" height="540" loading="lazy" alt="The rider takes off at sunset at 123 km/h." data-alt="f-vuelo-alt"><figcaption data-t="f-vuelo">Take-off</figcaption></figure>
+  </div>
+</section>
+
 <section class="hoja falta">
   <h2 data-t="falta">What you need</h2>
   <ul>
@@ -166,11 +183,6 @@
     </div>
     <figcaption><span><b>PS2</b> 512×256</span><span><b>Freekstyle NX</b> 1024×768</span></figcaption>
   </figure>
-  <div class="tira" tabindex="0" role="group" aria-label="Screenshots of the port" data-aria="capturas">
-    <figure><img src="img/salto.webp" width="1280" height="720" loading="lazy" alt="The rider reaches a ramp and the game announces Big Air!" data-alt="foto1-alt"><figcaption data-t="foto1">Big Air at the Monumental Motoplex</figcaption></figure>
-    <figure><img src="img/piloto.webp" width="1280" height="720" loading="lazy" alt="Rider selection screen, with Mike Metzger and the Switch Y and A buttons." data-alt="foto2-alt"><figcaption data-t="foto2">Choosing a rider, with the Switch buttons</figcaption></figure>
-    <figure><img src="img/salida.webp" width="1280" height="720" loading="lazy" alt="The light turns green and the riders take off through the burning gate." data-alt="foto3-alt"><figcaption data-t="foto3">The start, on the green light</figcaption></figure>
-  </div>
 </section>
 
 <section class="hoja port" id="port">
@@ -388,7 +400,7 @@
     <a href="https://github.com/AlexMonroy69">GitHub</a>
   </p>
 </footer>
-<script src="js/pagina.js?v=14"></script>
-<script src="js/menu.js?v=14"></script>
+<script src="js/pagina.js?v=15"></script>
+<script src="js/menu.js?v=15"></script>
 </body>
 </html>

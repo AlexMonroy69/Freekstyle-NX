@@ -8,9 +8,11 @@ A native Nintendo Switch port of **Freekstyle**, the 2002 PlayStation 2 motocros
 
 You bring your own copy of the game. Nothing from the disc is in this repository.
 
-| ![Big Air at the Monumental Motoplex](docs/img/salto.webp) | ![Choosing a rider, with the Switch buttons](docs/img/piloto.webp) | ![The start, on the green light](docs/img/salida.webp) |
+| ![The start, on the green light](docs/img/salida.webp) | ![The opening screen](docs/img/titulo.webp) | ![Choosing a rider](docs/img/piloto.webp) |
 |---|---|---|
-| Big Air at the Monumental Motoplex | Choosing a rider, with the Switch buttons | The start, on the green light |
+| The start, on the green light | The opening screen | Choosing a rider |
+| ![The first drop](docs/img/bajada.webp) | ![A Big Air](docs/img/salto.webp) | ![Take-off](docs/img/vuelo.webp) |
+| The first drop | A Big Air | Take-off |
 
 ## Status
 

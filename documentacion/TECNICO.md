@@ -232,9 +232,13 @@ La versión de octubre iba en la Switch a 12–18 cuadros por segundo en carrera
 
 ## Formatos del disco
 
-- `.LSC`: imagen "ipum" (`ipum`, tamaño, ancho, alto, nº de imágenes) + bitstream IDEC. La página usa una, `SXDATA/FEND/FE.LSC`, para que el icono del juego lleve el logo original sin publicarlo: `docs/js/icono.js` la decodifica en el navegador (da los mismos bytes que el IPU del port), recorta el logo, lo pone sobre una foto del port y cambia el icono dentro del `.nro`.
+- `.LSC`: imagen "ipum" (`ipum`, tamaño, ancho, alto, nº de imágenes) + bitstream IDEC.
+- `FREEKDAT.PS2` y `.TRK`: bloques de 0x6000 bytes con trozos seguidos, cada uno con su etiqueta (cuatro letras, al revés) y su tamaño, cabecera incluida: `CTRL`, `SHOC` y `FILL`, que rellena hasta el final del bloque. Un recurso empieza con un `SHOC` de clase `SHDR` (tipo, número y tamaño ya abierto) y sigue con otros de clase `SDAT` (tal cual) o `Rdat` (comprimido: tamaño abierto y datos; lo abre la función `0x1266B0`).
+- Texturas (`TXF`): cabeceras de 0x48 bytes en `TXHE`, paletas en `CLHE` y `CLDA`, y los puntos en `TXDA`, de 4 u 8 bits y sin entrelazar. En `SXDATA/FEND/FE4.TRK` están las de los menús: los pilotos, las motos y las fotos de los trucos (`ttxf`) y de los combos (`ctxf`).
 - `.FLM`: bloques de 0x6000/0x1000 bytes: `MGAV` (audio), `MPG2` (vídeo MPEG-2 512×512, cabecera de 0x40 bytes) y `LLIF` (relleno).
 - `SXDATA/AV/*.AV`: audio/vídeo en streaming (342 MB; uno por idioma).
+
+El icono que la página pone en el `.nro` sale de ahí, para no publicar ningún dibujo del juego: `docs/js/icono.js` lee en el navegador el logo de `SXDATA/FEND/FE.LSC` (con los mismos bytes que da el IPU del port) y el piloto y el fuego de `FE4.TRK`, los recorta y los junta. `docs/port/recorte.png` es la máscara que separa al piloto del cielo.
 
 ## Depuración
 

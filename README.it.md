@@ -16,7 +16,7 @@ La copia del gioco la metti tu. In questo repository non c’è niente del disco
 
 ## Stato
 
-**Dicembre 2026:** la pagina controlla già i dischi. Il download dello ZIP si apre con la prima versione pubblica, in prova sulla console. Il codice di dicembre viene caricato insieme a quella.
+**Versione 1.0.0, dicembre 2026.** È la prima versione pubblica. Prima di uscire è stata giocata su una console, in modalità portatile: menu, video e gare. Il suo codice è in questo repository.
 
 | Provato sulla console, in modalità portatile | Non ancora provato | Problemi noti |
 |---|---|---|

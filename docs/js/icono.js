@@ -1,5 +1,6 @@
-// El icono del juego. La página no trae el logo original: lo saca de tu disco (la pantalla de carga SXDATA/FEND/FE.LSC),
-// lo recorta, lo pone sobre una foto del port y lo guarda dentro del .nro. También sirve para poner una imagen tuya.
+// El icono del juego. La página no trae ningún dibujo del juego: los saca de tu disco. El logo sale de la pantalla de carga
+// (SXDATA/FEND/FE.LSC); el piloto con su moto y el fuego, de los menús (SXDATA/FEND/FE4.TRK). Con ellos arma el icono y lo
+// guarda dentro del .nro. También sirve para poner una imagen tuya.
 'use strict';
 
 const Icono = (function () {
@@ -87,6 +88,66 @@ const Icono = (function () {
     return { ancho, alto, datos: salida };
   }
 
+  // ---------- Los dibujos de los menús ----------
+  // FE4.TRK va en bloques de 0x6000 con trozos SHOC. Sitio, bytes que hay que leer, tipo, número y tamaño ya abierto
+  const FUEGO = [1037944, 228196, 'txf ', 5, 840096], TRUCO = [13598788, 24952, 'ttxf', 23, 66208];
+  const letras = (d, p) => String.fromCharCode(d[p + 3], d[p + 2], d[p + 1], d[p]);
+  const u32 = (d, p) => (d[p] | d[p + 1] << 8 | d[p + 2] << 16 | d[p + 3] << 24) >>> 0;
+  function recurso(d, [pos, , tipo, num, tam]) {
+    const y = new Uint8Array(tam + 0x10000);
+    let n = 0, empezado = false;
+    for (let p = 0; p + 8 <= d.length && n < tam;) {
+      const queda = 0x6000 - (pos + p) % 0x6000, t = queda < 8 ? '' : letras(d, p), s = u32(d, p + 4);
+      if (t !== 'SHOC' || s < 8 || s > queda) { p += (t === 'FILL' || t === 'CTRL' || t === 'SWVR') && s >= 8 && s < queda ? s : queda; continue; }
+      const k = letras(d, p + 16);
+      if (k === 'SHDR') { if (empezado || letras(d, p + 24) !== tipo || u32(d, p + 28) !== num || u32(d, p + 32) !== tam) break; empezado = true; }
+      if (k === 'SDAT') { y.set(d.subarray(p + 20, p + s), n); n += s - 20; }
+      if (k === 'Rdat') n = abre(d.subarray(p + 24, p + s), y, n, u32(d, p + 20));
+      p += s;
+    }
+    if (n < tam) throw new Error('TRK');
+    return y.subarray(0, tam);
+  }
+  // Un trozo comprimido, con las mismas reglas que el juego (función 0x1266B0): copias de hasta 4 KB atrás, del derecho o del revés
+  function abre(s, d, at, n) {
+    let p = 0;
+    for (const fin = at + n; at < fin;) {
+      const w = s[p] << 8 | s[p + 1], t = w >> 12 & 7;
+      p += 2;
+      if (p > s.length) throw new Error('TRK');
+      if ((w & 0x8800) === 0x8800) {
+        const k = t ? (w & 0xFF) + 3 : w & 0x7FF;
+        if (t) d.fill(d[at - (t | w >> 5 & 0x38)], at, at + k); else { d.set(s.subarray(p, p + k), at); p += k; }
+        at += k;
+        continue;
+      }
+      let k = t + 3, a = at, q = at - (w & 0xFFF);
+      if (t === 7) k += s[p++];
+      at += k;
+      const copia = (m) => { d.copyWithin(a, q, q + m); a += m; q += m; k -= m; };
+      if (w & 0x8000) { for (q += 2; k > 0;) { const m = Math.min(k, 8), r = d.slice(q - m + 1, q + 1).reverse(); d.set(r, a); a += m; q -= m; k -= m; } continue; }
+      if (a & q & 1) copia(1);
+      const paso = (a | q) & 1 ? 8 : 16; // de a bloques, como el juego: importa cuando la copia se pisa a sí misma
+      while (k >= paso) copia(paso);
+      while (k > 1 && paso === 16) copia(2);
+      while (k > 0) copia(1);
+    }
+    return at;
+  }
+  // Una textura de una hoja TXF, de 256 o de 16 colores, en RGBA
+  function textura(y, k) {
+    const t = {};
+    for (let p = 8; p + 8 <= y.length; p += 8 + u32(y, p + 4)) t[String.fromCharCode(...y.subarray(p, p + 4))] = p + 8;
+    const c = t.TXHE + k * 0x48, w = 1 << y[c + 0x3F], h = 1 << y[c + 0x40], pal = t.CLHE + y[c + 0x41] * 12, color = t.CLDA + u32(y, pal), corto = y[pal + 10], de = t.TXDA + u32(y, c + 8), r = new Uint8ClampedArray(w * h * 4), t4 = y[c + 0x3C] === 0x14;
+    if (!t4 && y[c + 0x3C] !== 0x13 || w * h > 65536) throw new Error('TXF');
+    for (let i = 0; i < w * h; i++) {
+      const v = t4 ? y[de + (i >> 1)] >> (i & 1) * 4 & 15 : y[de + i], n = t4 ? v : v & 0xE7 | (v & 8) << 1 | (v & 16) >> 1, q = color + n * (corto ? 2 : 4), m = y[q] | y[q + 1] << 8;
+      if (corto) { r[i * 4] = (m & 31) << 3; r[i * 4 + 1] = (m >> 5 & 31) << 3; r[i * 4 + 2] = (m >> 10 & 31) << 3; } else { r[i * 4] = y[q]; r[i * 4 + 1] = y[q + 1]; r[i * 4 + 2] = y[q + 2]; }
+      r[i * 4 + 3] = 255;
+    }
+    return new ImageData(r, w, h);
+  }
+
   // ---------- Recortar el logo: lo que queda dentro de su contorno rojo vivo ----------
   function recorta({ ancho: W, alto: H, datos: d }) {
     const zona = new Uint8Array(W * H), pila = []; // 0 = sin mirar, 1 = fondo, 2 en adelante = manchas
@@ -116,18 +177,66 @@ const Icono = (function () {
   const lienzo = (w, h) => { const c = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true }); c.imageSmoothingQuality = 'high'; return c; };
   function silueta(img) { const c = lienzo(img.width, img.height); c.drawImage(img, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillRect(0, 0, img.width, img.height); return c.canvas; }
   function contorno(c, negro, radio, ...sitio) { for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12; c.drawImage(negro, sitio[0] + radio * Math.cos(a), sitio[1] + radio * Math.sin(a), ...sitio.slice(2)); } }
-  async function delDisco(lsc, capas) { // capas: 512×1024, arriba la foto y abajo el piloto recortado
-    const recorte = lienzo(512, 300), piloto = lienzo(S, S), logo = lienzo(S, S), todo = lienzo(S, S);
-    recorte.putImageData(recorta(pantalla(lsc, 300)), 0, 0);
-    piloto.drawImage(capas, 0, S, S, S, 0, 0, S, S);
+  const deDatos = (im) => { const c = lienzo(im.width, im.height); c.putImageData(im, 0, 0); return c.canvas; };
+  // El fuego: 128×128 que se repite sin costura. Se suaviza, se amplía y se lleva de su tono al naranja y amarillo
+  function fuego(img) {
+    const g = new Float32Array(16384), m = new Float32Array(16384), d = img.data, N = [.0702, .2447, .3702, .2447, .0702], r = new ImageData(128, 128);
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) { const i = ((y + 10 & 127) * 128 + (x + 20 & 127)) * 4; g[y * 128 + x] = .299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]; }
+    for (let i = 0; i < 16384; i++) for (let k = 0; k < 5; k++) m[i] += N[k] * g[i & ~127 | i + k - 2 & 127];
+    for (let i = 0; i < 16384; i++) { let v = 0; for (let k = 0; k < 5; k++) v += N[k] * m[i + (k - 2) * 128 & 16383]; r.data.set([1, 1, 1].map(() => (v - 48.8) * 2.62), i * 4); r.data[i * 4 + 3] = 255; }
+    const c = lienzo(S, S);
+    c.drawImage(deDatos(r), 0, 0, S, S);
+    const o = c.getImageData(0, 0, S, S), A = [226, 78, 8], B = [250, 142, 14], C = [255, 214, 48];
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const i = (y * S + x) * 4, t = o.data[i] / 127.5, luz = 1.1 - .42 * entre(Math.hypot(x - 270, y - 320) / S - .25, 0, 1);
+      for (let k = 0; k < 3; k++) o.data[i + k] = luz * (t < 1 ? A[k] + (B[k] - A[k]) * t : B[k] + (C[k] - B[k]) * (t - 1));
+    }
+    c.putImageData(o, 0, 0);
+    return c;
+  }
+  // El piloto y su moto, recortados de la foto de un truco, girados y ampliados. La máscara dice qué es piloto y qué es cielo
+  function piloto(foto, mascara) {
+    const W = 256, f = Float32Array.from(foto.data), c = lienzo(W, W), vale = new Uint8Array(W * W), d = [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1];
+    c.drawImage(mascara, 0, 0);
+    const m = c.getImageData(0, 0, W, W);
+    for (let i = W; i < W * W - W; i++) vale[i] = m.data[i * 4] >= 200 && d.every((k) => m.data[(i + k) * 4] >= 200) ? 1 : 0;
+    for (let v = 0; v < 6; v++) { // el borde toma el color de dentro, para que no quede azul del cielo
+      const antes = vale.slice();
+      for (let i = W; i < W * W - W; i++) {
+        if (antes[i]) continue;
+        let n = 0, r = 0, g = 0, b = 0;
+        for (const k of d) if (antes[i + k]) { const j = (i + k) * 4; n++; r += f[j]; g += f[j + 1]; b += f[j + 2]; }
+        if (n > (v ? 0 : 1)) { f[i * 4] = r / n; f[i * 4 + 1] = g / n; f[i * 4 + 2] = b / n; vale[i] = 1; } else if (!v && m.data[i * 4] >= 200) vale[i] = 1; // dedos y manillar: se quedan como están
+      }
+    }
+    for (let i = 0; i < W * W; i++) { m.data[i * 4 + 3] = m.data[i * 4]; m.data[i * 4] = m.data[i * 4 + 1] = m.data[i * 4 + 2] = 0; }
+    const pinta = (img) => { const l = lienzo(S, S); l.translate(252, 347); l.rotate(31 * Math.PI / 180); l.scale(3.5, 3); l.drawImage(deDatos(img), -122, -122); return l; };
+    const color = pinta(new ImageData(Uint8ClampedArray.from(f), W, W)), o = color.getImageData(0, 0, S, S), a = pinta(m).getImageData(0, 0, S, S).data;
+    for (let i = 0; i < o.data.length; i += 4) {
+      const l = .299 * o.data[i] + .587 * o.data[i + 1] + .114 * o.data[i + 2];
+      for (let k = 0; k < 3; k++) o.data[i + k] = (l + (o.data[i + k] - l) * 1.35) * 1.38 - 6;
+      o.data[i + 3] = (a[i + 3] - 92) * 3.33;
+    }
+    return deDatos(o);
+  }
+  // lee(ruta, desde, cuántos) saca bytes del disco; mascara es port/recorte.png
+  async function delDisco(lee, mascara) {
+    const trk = 'SXDATA/FEND/FE4.TRK', saca = async (r, k) => textura(recurso(await lee(trk, r[0], r[1]), r), k);
+    const logo = deDatos(recorta(pantalla(await lee('SXDATA/FEND/FE.LSC'), 300))), moto = piloto(await saca(TRUCO, 0), mascara), todo = fuego(await saca(FUEGO, 24)), negra = silueta(moto);
     const sitio = [-14, -56, 536, 269]; // con la proporción de la tele: los píxeles de la PS2 no son cuadrados
-    contorno(logo, silueta(recorte.canvas), 7.5, ...sitio);
-    logo.drawImage(recorte.canvas, ...sitio);
-    logo.globalCompositeOperation = 'source-atop'; // el contorno del piloto solo se nota sobre el logo
-    contorno(logo, silueta(piloto.canvas), 4.5, 0, 0);
-    todo.drawImage(capas, 0, 0, S, S, 0, 0, S, S); todo.drawImage(logo.canvas, 0, 0); todo.drawImage(piloto.canvas, 0, 0);
-    const g = todo.getImageData(0, 0, S, S).data, r = new ImageData(LADO, LADO);
-    for (let y = 0; y < LADO; y++) for (let x = 0; x < LADO; x++) for (let k = 0; k < 4; k++) { const i = (y * S + x) * 8 + k; r.data[(y * LADO + x) * 4 + k] = (g[i] + g[i + 4] + g[i + S * 4] + g[i + S * 4 + 4] + 2) >> 2; }
+    todo.shadowColor = 'rgba(0,0,0,.42)'; todo.shadowBlur = 14; todo.shadowOffsetX = 7; todo.shadowOffsetY = 11;
+    todo.drawImage(negra, 0, 0);
+    todo.shadowColor = 'transparent';
+    contorno(todo, silueta(logo), 7.5, ...sitio);
+    todo.drawImage(logo, ...sitio);
+    contorno(todo, negra, 4, 0, 0);
+    todo.drawImage(moto, 0, 0);
+    const g = todo.getImageData(0, 0, S, S).data, q = new Float32Array(LADO * LADO * 3), r = new ImageData(LADO, LADO), en = (x, y, k) => q[(entre(y, 0, LADO - 1) * LADO + entre(x, 0, LADO - 1)) * 3 + k];
+    for (let y = 0; y < LADO; y++) for (let x = 0; x < LADO; x++) for (let k = 0; k < 3; k++) { const i = (y * S + x) * 8 + k; q[(y * LADO + x) * 3 + k] = (g[i] + g[i + 4] + g[i + S * 4] + g[i + S * 4 + 4]) / 4; }
+    for (let y = 0; y < LADO; y++) for (let x = 0; x < LADO; x++) { // un poco de nitidez al reducir
+      for (let k = 0; k < 3; k++) { let s = 0; for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) s += en(x + u, y + v, k); r.data[(y * LADO + x) * 4 + k] = en(x, y, k) * 1.25 - s / 36; }
+      r.data[(y * LADO + x) * 4 + 3] = 255;
+    }
     const c = lienzo(LADO, LADO);
     c.putImageData(r, 0, 0);
     return jpeg(c);
@@ -166,5 +275,5 @@ const Icono = (function () {
     [jpg, nacp, romfs].forEach((t, i) => { w.setBigUint64(8 + 16 * i, BigInt(p), true); w.setBigUint64(16 + 16 * i, BigInt(t.length), true); p += t.length; });
     return new Uint8Array(await new Blob([nro.subarray(0, n), cab, jpg, nacp, romfs]).arrayBuffer());
   }
-  return { delDisco, deImagen, enElNro, pantalla };
+  return { delDisco, deImagen, enElNro, pantalla, recurso, textura, FUEGO, TRUCO };
 })();

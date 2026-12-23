@@ -112,7 +112,7 @@ IDIOMAS.pt = {
     nadaRaton: 'Escolha o ISO do seu disco ou solte-o aqui. A página verifica, junta o port e entrega o ZIP para o cartão microSD.',
     nadaSinPort: 'O download abre quando terminar o último teste no console. Enquanto isso, você já pode verificar se o seu ISO serve.',
     suelta: 'Solte o ISO aqui.',
-    icono: 'Este é o ícone que você vai ver no console, com o logo original do seu disco.', iconoPort: 'Este é o ícone que você vai ver no console.', iconoMal: 'Essa imagem não pode ser usada. Tente um JPG ou um PNG.', cambiarIcono: 'Trocar o ícone',
+    icono: 'Este é o ícone que você vai ver no console, feito com os desenhos do seu disco.', iconoPort: 'Este é o ícone que você vai ver no console.', iconoMal: 'Essa imagem não pode ser usada. Tente um JPG ou um PNG.', cambiarIcono: 'Trocar o ícone',
     pasoDisco: 'Verificando que disco é.', pasoPort: 'Baixando o port e abrindo com o seu disco.', pasoZip: 'Juntando os arquivos do jogo. Não feche esta página.',
     fin: (d) => `${d.nombre}, com ${d.archivos} arquivos. Salve e extraia na pasta switch do cartão microSD.`,
     finSolo: (d) => `É a versão ${d.version}. Copie ${d.nombre} por cima do que está em switch/freekstyle.`,

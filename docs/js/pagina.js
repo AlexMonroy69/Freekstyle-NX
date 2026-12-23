@@ -19,7 +19,7 @@
     nadaRaton: 'Choose the ISO of your disc or drop it here. This page checks it, adds the port and gives you the ZIP for the microSD card.',
     nadaSinPort: 'Downloads open once the last test on the console is done. In the meantime you can check whether your ISO works.',
     suelta: 'Drop the ISO here.',
-    icono: 'This is the icon you’ll see on the console, with the original logo from your disc.', iconoPort: 'This is the icon you’ll see on the console.', iconoMal: 'That picture can’t be used. Try a JPG or a PNG.', cambiarIcono: 'Change the icon',
+    icono: 'This is the icon you’ll see on the console, made with the pictures on your disc.', iconoPort: 'This is the icon you’ll see on the console.', iconoMal: 'That picture can’t be used. Try a JPG or a PNG.', cambiarIcono: 'Change the icon',
     pasoDisco: 'Checking which disc this is.', pasoPort: 'Downloading the port and opening it with your disc.', pasoZip: 'Putting the game files together. Don’t close this page.',
     fin: (d) => `${d.nombre}, with ${d.archivos} files. Save it and unzip it in the switch folder of your microSD card.`,
     finSolo: (d) => `This is version ${d.version}. Copy ${d.nombre} over the one in switch/freekstyle.`,

@@ -16,7 +16,7 @@ Você entra com a sua cópia do jogo. Neste repositório não há nada do disco.
 
 ## Situação
 
-**Dezembro de 2026:** a página já verifica discos. O download do ZIP abre com a primeira versão pública, que está sendo testada no console. O código de dezembro sobe junto com ela.
+**Versão 1.0.0, dezembro de 2026.** É a primeira versão pública. Antes de sair, foi jogada num console, no modo portátil: menus, vídeos e corridas. O código dela está neste repositório.
 
 | Testado no console, no modo portátil | Ainda sem testar | Problemas conhecidos |
 |---|---|---|

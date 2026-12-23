@@ -143,13 +143,14 @@ async function armaZip(lista, callado) {
   return new Blob([...partes, ...indice, fin.buffer], { type: 'application/zip' });
 }
 
-// ---------- El icono: el logo original sale del disco, o la imagen que elija cada quien ----------
+// ---------- El icono: hecho con los dibujos del disco, o la imagen que elija cada quien ----------
 let hecho = null; // lo que hace falta para volver a entregar el archivo con otro icono
 const suelto = (ruta, d) => { const b = d instanceof Uint8Array ? new Blob([d]) : d; return { ruta, tam: b.size, datos: b }; };
-async function logoDelDisco(iso, lsc, base) {
+async function dibujaIcono(iso, hay, base) {
   try {
-    const r = await fetch(new URL('port/icono.webp', base));
-    return await Icono.delDisco(await bytes(iso, lsc.desde, lsc.tam), await createImageBitmap(await r.blob()));
+    const lee = (ruta, desde = 0, tam = hay.get(ruta).tam) => bytes(iso, hay.get(ruta).desde + desde, tam);
+    const r = await fetch(new URL('port/recorte.png', base));
+    return await Icono.delDisco(lee, await createImageBitmap(await r.blob()));
   } catch (e) { return null; } // navegador sin lienzos en segundo plano, o sin red: se queda el icono del proyecto
 }
 async function entrega(jpg, callado) {
@@ -199,7 +200,7 @@ async function empieza({ archivo, base }) {
   const faltan = (await (await fetch(new URL('port/disco.json', base))).json()).filter((ruta) => !cabe(hay.get(ruta)));
   if (faltan.length) throw new Fallo('incompleto', { faltan });
   avisa('disco', { parte: 1, region: 'PAL', archivos: lista.length });
-  const icono = await logoDelDisco(archivo, hay.get('SXDATA/FEND/FE.LSC'), base);
+  const icono = await dibujaIcono(archivo, hay, base);
   if (!ficha.archivo) throw new Fallo('sinPort', { archivos: lista.length, icono: icono && new Blob([icono], { type: 'image/jpeg' }) });
   const nro = await traePort(base, ficha, exe);
   avisa('port', { parte: 1, version: ficha.version });

@@ -16,7 +16,7 @@ Deine Kopie des Spiels bringst du selbst mit. In diesem Repository liegt nichts 
 
 ## Stand
 
-**Dezember 2026:** Die Seite prüft bereits Discs. Der ZIP-Download öffnet mit der ersten öffentlichen Version, die gerade auf der Konsole getestet wird. Der Code vom Dezember kommt zusammen mit ihr.
+**Version 1.0.0, Dezember 2026.** Das ist die erste öffentliche Version. Vor der Veröffentlichung wurde sie auf einer Konsole im Handheld-Modus gespielt: Menüs, Videos und Rennen. Ihr Quellcode liegt in diesem Repository.
 
 | Auf der Konsole getestet, im Handheld-Modus | Noch nicht getestet | Bekannte Fehler |
 |---|---|---|

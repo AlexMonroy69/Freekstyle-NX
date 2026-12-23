@@ -16,7 +16,7 @@ You bring your own copy of the game. Nothing from the disc is in this repository
 
 ## Status
 
-**December 2026:** the page already checks discs. The ZIP download opens with the first public build, which is being tested on the console. The December code is pushed together with it.
+**Version 1.0.0, December 2026.** This is the first public build. Before release it was played on a console, in handheld mode: menus, videos and races. Its source code is in this repository.
 
 | Tested on the console, in handheld mode | Not tested yet | Known issues |
 |---|---|---|

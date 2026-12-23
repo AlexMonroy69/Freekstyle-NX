@@ -16,7 +16,7 @@ Vous fournissez votre copie du jeu. Ce dépôt ne contient rien du disque.
 
 ## État du projet
 
-**Décembre 2026 :** la page vérifie déjà les disques. Le téléchargement du ZIP ouvrira avec la première version publique, en cours de test sur la console. Le code de décembre sera mis en ligne en même temps.
+**Version 1.0.0, décembre 2026.** C’est la première version publique. Avant sa sortie, elle a été jouée sur une console, en mode portable : menus, vidéos et courses. Son code se trouve dans ce dépôt.
 
 | Testé sur la console, en mode portable | Pas encore testé | Problèmes connus |
 |---|---|---|

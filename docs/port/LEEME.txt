@@ -14,6 +14,30 @@ ENGLISH
 Saves are kept in mc0. To update the port, replace only freekstyle.nro.
 To get its own icon on the HOME menu: https://alexmonroy69.github.io/Freekstyle-NX/?lang=en#menu-consola
 
+PORTUGUÊS
+1. Coloque esta pasta (freekstyle) dentro da pasta switch do cartão microSD.
+2. No console, segure R enquanto abre qualquer jogo e escolha Freekstyle no menu homebrew.
+Os jogos salvos ficam em mc0. Para atualizar o port, troque apenas o freekstyle.nro.
+Para ter um ícone próprio no menu HOME: https://alexmonroy69.github.io/Freekstyle-NX/?lang=pt#menu-consola
+
+FRANÇAIS
+1. Placez ce dossier (freekstyle) dans le dossier switch de la carte microSD.
+2. Sur la console, maintenez R en lançant n'importe quel jeu et choisissez Freekstyle dans le menu homebrew.
+Les sauvegardes sont dans mc0. Pour mettre à jour le portage, remplacez uniquement freekstyle.nro.
+Pour avoir sa propre icône dans le menu HOME : https://alexmonroy69.github.io/Freekstyle-NX/?lang=fr#menu-consola
+
+DEUTSCH
+1. Leg diesen Ordner (freekstyle) in den Ordner switch der microSD-Karte.
+2. Halte auf der Konsole R, während du ein beliebiges Spiel startest, und wähle Freekstyle im Homebrew-Menü.
+Die Spielstände liegen in mc0. Zum Aktualisieren ersetzt du nur freekstyle.nro.
+Für ein eigenes Symbol im HOME-Menü: https://alexmonroy69.github.io/Freekstyle-NX/?lang=de#menu-consola
+
+ITALIANO
+1. Metti questa cartella (freekstyle) nella cartella switch della scheda microSD.
+2. Sulla console, tieni premuto R mentre apri un gioco qualsiasi e scegli Freekstyle nel menu homebrew.
+I salvataggi sono in mc0. Per aggiornare il port, sostituisci solo freekstyle.nro.
+Per avere la sua icona nel menu HOME: https://alexmonroy69.github.io/Freekstyle-NX/?lang=it#menu-consola
+
 freekstyle.nro: GPL-3.0. Código fuente / source code: https://github.com/AlexMonroy69/Freekstyle-NX
 Los archivos del juego son de Electronic Arts y Page 44 Studios y salen de tu propio disco: no los compartas.
 The game files belong to Electronic Arts and Page 44 Studios and come from your own disc: do not share them.

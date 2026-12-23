@@ -4,6 +4,8 @@
   const HUECOS = 6;
   const $ = (id) => document.getElementById(id);
   const pizarra = $('pizarra'), aviso = $('aviso'), elegir = $('elegir'), guardar = $('guardar'), otro = $('otro'), archivo = $('archivo');
+  const elegidores = Array.from(document.querySelectorAll('[data-elegir]')); // el de la portada y el de la pizarra
+  let publicada = null; // versión del port que hay en la página; '' si todavía no hay ninguna
   const filas = {};
   for (const f of document.querySelectorAll('[data-fila]')) filas[f.dataset.fila] = f;
 
@@ -11,6 +13,7 @@
     es: {
       elegir: 'Elegir el ISO', otro: 'Elegir otro archivo', cancelar: 'Cancelar', listo: 'LISTO',
       nada: 'Suelta aquí tu ISO o elígelo con el botón.',
+      nadaSinPort: 'La descarga se abre con la primera versión pública. Mientras tanto puedes comprobar si tu disco sirve: suéltalo aquí o elígelo con el botón.', comprobar: 'Comprobar mi ISO',
       disco: 'Mirando qué disco es.', port: 'Bajando el port y abriéndolo con tu disco.', zip: 'Juntando los archivos del juego.',
       fin: (d) => `Listo: ${d.nombre}, con ${d.archivos} archivos. Guárdalo y descomprímelo en la carpeta switch de la microSD.`,
       finSolo: (d) => `Listo: la versión ${d.version} del port. Cópiala encima de la que tienes en switch/freekstyle.`,
@@ -31,6 +34,7 @@
     en: {
       elegir: 'Choose the ISO', otro: 'Choose another file', cancelar: 'Cancel', listo: 'READY',
       nada: 'Drop your ISO here or choose it with the button.',
+      nadaSinPort: 'Downloads open with the first public version. In the meantime you can check whether your disc works: drop it here or choose it with the button.', comprobar: 'Check my ISO',
       disco: 'Checking which disc this is.', port: 'Downloading the port and opening it with your disc.', zip: 'Putting the game files together.',
       fin: (d) => `Done: ${d.nombre}, with ${d.archivos} files. Save it and unzip it in the switch folder of your microSD card.`,
       finSolo: (d) => `Done: version ${d.version} of the port. Copy it over the one in switch/freekstyle.`,
@@ -77,16 +81,17 @@
     pizarra.dataset.estado = fase;
     const parte = (p) => Math.floor((p || 0) * 100) + '%';
     pon('disco', fase === 'nada' ? 'ISO?' : e.region || (fase === 'fallo' && !e.region && e.codigo !== 'sinRed' && e.codigo !== 'otro' ? 'NO' : ''));
-    pon('port', e.version || (fase === 'port' ? parte(e.partePort) : ''));
+    pon('port', e.version || (fase === 'port' ? parte(e.partePort) : fase === 'nada' ? publicada || '' : ''));
     pon('zip', fase === 'listo' ? t('listo') : fase === 'zip' ? parte(e.parteZip) : '');
     for (const n in filas) {
       filas[n].classList.toggle('ahora', n === fase || fase === 'listo' && n === 'zip');
       filas[n].classList.toggle('mal', fase === 'fallo' && n === 'disco' && !e.region);
     }
     aviso.textContent = fase === 'listo' ? t(e.solo ? 'finSolo' : 'fin', e)
+      : fase === 'nada' && publicada === '' ? t('nadaSinPort')
       : fase !== 'fallo' ? t(fase)
       : TEXTOS.es[e.codigo] ? t(e.codigo, e.datos) : t('otroFallo', e.detalle);
-    elegir.textContent = t('elegir');
+    for (const b of elegidores) b.textContent = t(publicada === '' ? 'comprobar' : 'elegir');
     elegir.hidden = fase !== 'nada' && fase !== 'fallo';
     otro.hidden = !(trabaja || fase === 'listo');
     otro.textContent = trabaja ? t('cancelar') : t('otro');
@@ -102,6 +107,8 @@
   function empieza(f) {
     if (!f) return;
     para();
+    const c = pizarra.getBoundingClientRect(); // que se vea cómo va
+    if (c.top < 70 || c.bottom > innerHeight) pizarra.scrollIntoView({ block: c.height > innerHeight - 90 ? 'start' : 'center' });
     estado = { fase: 'disco' };
     pinta();
     obrero = new Worker('js/obrero.js');
@@ -126,7 +133,7 @@
   }
 
   // ---------- botones, arrastrar y soltar, idioma ----------
-  elegir.addEventListener('click', () => { archivo.value = ''; archivo.click(); });
+  for (const b of elegidores) b.addEventListener('click', () => { archivo.value = ''; archivo.click(); });
   archivo.addEventListener('change', () => empieza(archivo.files[0]));
   otro.addEventListener('click', () => { const trabajaba = estado.fase !== 'listo'; para(); estado = { fase: 'nada' }; pinta(); if (trabajaba) elegir.focus(); else { archivo.value = ''; archivo.click(); } });
   let dentro = 0;
@@ -135,11 +142,7 @@
   addEventListener('dragover', (e) => { if (trae(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
   addEventListener('dragleave', (e) => { if (trae(e) && --dentro <= 0) { dentro = 0; pizarra.classList.remove('encima'); } });
   addEventListener('drop', (e) => { if (trae(e)) { e.preventDefault(); dentro = 0; pizarra.classList.remove('encima'); empieza(e.dataTransfer.files[0]); } });
-  $('idioma').addEventListener('click', () => {
-    const i = idioma() === 'es' ? 'en' : 'es';
-    document.documentElement.lang = i;
-    try { localStorage.setItem('idioma', i); } catch (e) {}
-    pinta();
-  });
+  addEventListener('idioma', pinta);
+  fetch('port/version.json').then((r) => r.json()).then((v) => { publicada = v.version || ''; pinta(); }).catch(() => {});
   pinta();
 })();

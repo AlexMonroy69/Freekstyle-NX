@@ -6,11 +6,13 @@ ESPAÑOL
 1. Pon esta carpeta (freekstyle) dentro de la carpeta switch de la microSD.
 2. En la consola, mantén pulsado R mientras abres cualquier juego y elige Freekstyle en el menú homebrew.
 Las partidas se guardan en mc0. Si actualizas el port, cambia solo freekstyle.nro.
+Para tenerlo con su icono en el menú de la consola: https://alexmonroy69.github.io/Freekstyle-NX/?lang=es#menu-consola
 
 ENGLISH
 1. Put this folder (freekstyle) inside the switch folder of your microSD card.
 2. On the console, hold R while you open any game and choose Freekstyle in the homebrew menu.
 Saves are kept in mc0. To update the port, replace only freekstyle.nro.
+To get its own icon on the HOME menu: https://alexmonroy69.github.io/Freekstyle-NX/?lang=en#menu-consola
 
 freekstyle.nro: GPL-3.0. Código fuente / source code: https://github.com/AlexMonroy69/Freekstyle-NX
 Los archivos del juego son de Electronic Arts y Page 44 Studios y salen de tu propio disco: no los compartas.

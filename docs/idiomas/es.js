@@ -100,7 +100,7 @@ IDIOMAS.es = {
 
     'codigo': 'El port es de código abierto', 'codigo-a': 'Ver el código', 'codigo-b': 'Notas técnicas',
     'ley1': 'Va con licencia GPL-3.0. Esa licencia cubre solo el código de este proyecto y los cambios al runtime de <a href="https://github.com/ran-j/PS2Recomp">PS2Recomp</a>, la herramienta con la que está traducido.',
-    'ley2': 'El juego original (ejecutable, música, videos, pistas y marcas) sigue siendo de Electronic Arts y Page 44 Studios. Aquí no hay ningún archivo suyo, y cada persona pone su propia copia legal.',
+    'ley2': 'El juego original (ejecutable, música, videos, pistas y marcas) sigue siendo de Electronic Arts y Page 44 Studios. Aquí no hay ningún archivo suyo, y cada persona pone su propia copia legal. Las fotos son capturas del juego, y lo que sale en ellas también es suyo.',
     'ley3': 'Es el proyecto de un fan, sin relación con Electronic Arts, Page 44 Studios, Sony ni Nintendo, y sin su respaldo. Freekstyle y EA SPORTS BIG son marcas de Electronic Arts; PlayStation, de Sony; Nintendo Switch, de Nintendo.',
     'firma': 'Hecho por Alex Monroy'
   },

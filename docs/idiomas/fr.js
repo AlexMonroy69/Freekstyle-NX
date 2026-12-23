@@ -100,7 +100,7 @@ IDIOMAS.fr = {
 
     'codigo': 'Le portage est open source', 'codigo-a': 'Voir le code', 'codigo-b': 'Notes techniques (en espagnol)',
     'ley1': 'Il est publié sous licence GPL-3.0. Cette licence couvre uniquement le code de ce projet et ses modifications du runtime de <a href="https://github.com/ran-j/PS2Recomp">PS2Recomp</a>, l’outil qui a servi à le traduire.',
-    'ley2': 'Le jeu d’origine (exécutable, musique, vidéos, pistes et marques) appartient toujours à Electronic Arts et Page 44 Studios. Aucun de ses fichiers n’est ici, et chacun utilise sa propre copie légale.',
+    'ley2': 'Le jeu d’origine (exécutable, musique, vidéos, pistes et marques) appartient toujours à Electronic Arts et Page 44 Studios. Aucun de ses fichiers n’est ici, et chacun utilise sa propre copie légale. Les images sont des captures du jeu, et ce qu’on y voit leur appartient aussi.',
     'ley3': 'C’est un projet de fan, sans lien avec Electronic Arts, Page 44 Studios, Sony ni Nintendo, et sans leur soutien. Freekstyle et EA SPORTS BIG sont des marques d’Electronic Arts ; PlayStation, de Sony ; Nintendo Switch, de Nintendo.',
     'firma': 'Créé par Alex Monroy'
   },

@@ -3,6 +3,8 @@ work/
 *.nro
 *.elf
 ultima-partida.log
+*.iso
+*.ISO
 SLES_*
 FREEKDAT.PS2
 MODULES/

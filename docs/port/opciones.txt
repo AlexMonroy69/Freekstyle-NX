@@ -1,0 +1,14 @@
+# Freekstyle NX: opciones. Una por línea; quita el # para usar una. / One per line; remove the # to use it.
+
+# Proporción original de la tele / Original TV shape
+# FK_ASPECT=4:3
+
+# Resolución fija en portátil: 2x3, 2x2, 1x3, 1x2 o 0 (la original). Normal: auto
+# Fixed handheld resolution: 2x3, 2x2, 1x3, 1x2 or 0 (original). Default: auto
+# FK_ESCALA=2x2
+
+# Resolución fija en el dock, hasta 3x4. Normal: auto / Fixed docked resolution, up to 3x4. Default: auto
+# FK_ESCALA_TV=2x3
+
+# Botones de PlayStation en pantalla / PlayStation buttons on screen
+# FK_BOTONES=0

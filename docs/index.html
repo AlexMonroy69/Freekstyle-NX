@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freekstyle NX</title>
+<meta name="description" content="Port nativo de Freekstyle (PS2, versión europea) para Nintendo Switch. Elige el ISO de tu copia y recibe un ZIP listo para la microSD. · Native Freekstyle port for Nintendo Switch: bring your own European PS2 copy.">
+<meta property="og:title" content="Freekstyle NX">
+<meta property="og:description" content="Port nativo de Freekstyle (PS2) para Nintendo Switch. Tú pones tu disco.">
+<meta property="og:image" content="https://alexmonroy69.github.io/Freekstyle-NX/img/portada.png">
+<meta name="theme-color" content="#D90D0D">
+<link rel="icon" href="img/placa.svg" type="image/svg+xml">
+<link rel="stylesheet" href="estilo.css">
+<script>
+  // El idioma, antes de pintar: el del enlace, el que se eligió la última vez o el del navegador
+  (function () {
+    var i = new URLSearchParams(location.search).get('lang');
+    try { i = i || localStorage.getItem('idioma'); } catch (e) {}
+    i = i || (/^es/i.test(navigator.language || '') ? 'es' : 'en');
+    document.documentElement.lang = i === 'es' ? 'es' : 'en';
+  })();
+</script>
+</head>
+<body>
+<header class="barra">
+  <a class="marca" href="./"><img src="img/placa.svg" alt="" width="44" height="42">Freekstyle NX</a>
+  <nav>
+    <a href="https://github.com/AlexMonroy69/Freekstyle-NX"><span lang="es">Código</span><span lang="en">Source code</span></a>
+    <button type="button" id="idioma"><span lang="es">English</span><span lang="en">Español</span></button>
+  </nav>
+</header>
+
+<main>
+<section class="salida">
+  <div class="presenta">
+    <h1><span lang="es">Freekstyle, nativo en tu Switch</span><span lang="en">Freekstyle, native on your Switch</span></h1>
+    <p lang="es">Elige el ISO de tu copia europea de PS2. La página lo comprueba, le junta el port y te da un ZIP para la carpeta <code>switch</code> de la microSD.</p>
+    <p lang="en">Choose the ISO of your European PS2 copy. This page checks it, adds the port and gives you a ZIP for the <code>switch</code> folder of your microSD card.</p>
+    <p class="calma" lang="es">Todo pasa en tu navegador. El ISO no se sube a ningún sitio.</p>
+    <p class="calma" lang="en">Everything happens in your browser. The ISO is not uploaded anywhere.</p>
+    <p class="calma" lang="es">¿Ya lo tienes instalado? Con el archivo <code>SLES_507.53</code> de tu microSD basta para bajar la versión nueva del port.</p>
+    <p class="calma" lang="en">Already installed? The <code>SLES_507.53</code> file on your microSD card is enough to get the latest version of the port.</p>
+  </div>
+
+  <div class="pizarra" id="pizarra" data-estado="nada">
+    <div class="asa" aria-hidden="true"></div>
+    <dl id="filas">
+      <div data-fila="disco"><dt><span lang="es">Disco</span><span lang="en">Disc</span></dt><dd></dd></div>
+      <div data-fila="port"><dt>Port</dt><dd></dd></div>
+      <div data-fila="zip"><dt>ZIP</dt><dd></dd></div>
+    </dl>
+    <p class="aviso" id="aviso" role="status" aria-live="polite"></p>
+    <div class="mandos">
+      <button type="button" class="principal" id="elegir"></button>
+      <a class="principal" id="guardar" hidden></a>
+      <button type="button" class="segundo" id="otro" hidden><span lang="es">Elegir otro archivo</span><span lang="en">Choose another file</span></button>
+      <input type="file" id="archivo" hidden>
+    </div>
+  </div>
+</section>
+
+<section class="hoja">
+  <h2><span lang="es">Cómo ponerlo en la consola</span><span lang="en">Putting it on the console</span></h2>
+  <ol class="pasos">
+    <li><span lang="es">Descomprime el ZIP dentro de la carpeta <code>switch</code> de la microSD. Tiene que quedar <code>switch/freekstyle/freekstyle.nro</code>.</span><span lang="en">Unzip it inside the <code>switch</code> folder of the microSD card, so that you end up with <code>switch/freekstyle/freekstyle.nro</code>.</span></li>
+    <li><span lang="es">En la consola, mantén pulsado <kbd>R</kbd> mientras abres cualquier juego: se abre el menú homebrew con toda la memoria. Desde el álbum no arranca, porque no alcanza la memoria.</span><span lang="en">On the console, hold <kbd>R</kbd> while you open any game: the homebrew menu opens with all the memory available. It won’t start from the album, which has too little memory.</span></li>
+    <li><span lang="es">Abre <strong>Freekstyle</strong>.</span><span lang="en">Open <strong>Freekstyle</strong>.</span></li>
+  </ol>
+</section>
+
+<section class="hoja dos">
+  <div>
+    <h2><span lang="es">Qué te hace falta</span><span lang="en">What you need</span></h2>
+    <ul>
+      <li><span lang="es">Una Switch con custom firmware que ya abra homebrew (probado con Atmosphère).</span><span lang="en">A Switch with custom firmware that already runs homebrew (tested on Atmosphère).</span></li>
+      <li><span lang="es">Tu copia de <strong>Freekstyle europea (PAL), SLES-50753</strong>, en un archivo ISO. La de Estados Unidos no sirve: el port está hecho para ese ejecutable.</span><span lang="en">Your own copy of the <strong>European (PAL) version of Freekstyle, SLES-50753</strong>, as an ISO file. The US version won’t work: the port is built for that exact executable.</span></li>
+      <li><span lang="es">1,4 GB libres en la microSD y otro tanto en el PC mientras se guarda el ZIP.</span><span lang="en">1.4 GB free on the microSD card, and the same on your computer while the ZIP is saved.</span></li>
+    </ul>
+  </div>
+  <div>
+    <h2><span lang="es">Controles</span><span lang="en">Controls</span></h2>
+    <table>
+      <tr><th scope="row"><kbd>B</kbd></th><td><span lang="es">Acelerar</span><span lang="en">Accelerate</span></td></tr>
+      <tr><th scope="row"><kbd>Y</kbd></th><td><span lang="es">Turbo y retoque del truco</span><span lang="en">Boost and trick tweak</span></td></tr>
+      <tr><th scope="row"><kbd>L</kbd> <kbd>R</kbd> <kbd>ZL</kbd> <kbd>ZR</kbd></th><td><span lang="es">Trucos en el aire, con una dirección</span><span lang="en">Tricks in the air, with a direction</span></td></tr>
+      <tr><th scope="row"><span lang="es">Palanca izquierda</span><span lang="en">Left stick</span></th><td><span lang="es">Girar</span><span lang="en">Steer</span></td></tr>
+      <tr><th scope="row"><kbd>+</kbd></th><td><span lang="es">Pausa</span><span lang="en">Pause</span></td></tr>
+    </table>
+  </div>
+</section>
+
+<section class="hoja">
+  <h2><span lang="es">Qué es tuyo, qué es del juego</span><span lang="en">What is ours, what belongs to the game</span></h2>
+  <p lang="es">El código del port es abierto, con licencia GPL-3.0. Esa licencia cubre solo el código de este proyecto y los cambios al runtime de PS2Recomp. El juego original (ejecutable, música, vídeos, pistas y marcas) sigue siendo de Electronic Arts y Page 44 Studios; aquí no hay ningún archivo suyo y cada persona pone su propia copia legal.</p>
+  <p lang="en">The port’s code is open source under the GPL-3.0 licence. That licence covers only this project’s code and its changes to the PS2Recomp runtime. The original game (executable, music, videos, tracks and trademarks) still belongs to Electronic Arts and Page 44 Studios; none of its files are here, and each person brings their own legal copy.</p>
+  <p lang="es">El ejecutable del port lleva traducido el código del juego, así que se publica cerrado con una clave que se calcula a partir del ejecutable de tu disco. Sin el disco no se abre.</p>
+  <p lang="en">The port’s executable contains the game’s translated code, so it is published locked, with a key worked out from the executable on your disc. Without the disc it does not open.</p>
+  <p lang="es">Proyecto de un fan, sin relación con Electronic Arts, Page 44 Studios, Sony ni Nintendo.</p>
+  <p lang="en">A fan project, not affiliated with Electronic Arts, Page 44 Studios, Sony or Nintendo.</p>
+</section>
+</main>
+
+<footer>
+  <p><span lang="es">Hecho por Alex Monroy.</span><span lang="en">Made by Alex Monroy.</span>
+    <a href="https://www.tiktok.com/@alex_monroy699">TikTok: @alex_monroy699</a>
+    <a href="https://github.com/AlexMonroy69/Freekstyle-NX">GitHub</a></p>
+</footer>
+<script src="js/pagina.js"></script>
+</body>
+</html>

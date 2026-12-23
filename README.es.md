@@ -20,6 +20,21 @@ Tú pones tu copia del juego. En este repositorio no hay nada del disco.
 
 Desde el álbum (modo applet) no arranca: ahí no alcanza la memoria.
 
+### Ponlo en el menú de la consola
+
+Con [Sphaira](https://github.com/NaGaa95/sphaira), un menú homebrew gratuito, Freekstyle sale con su icono junto a tus demás juegos y se abre directo, sin mantener R.
+
+1. Descarga [`sphaira.zip`](https://github.com/NaGaa95/sphaira/releases/latest) y copia `sphaira.nro` en la carpeta `switch` de la microSD.
+2. Abre el menú homebrew manteniendo R, como siempre, y entra en Sphaira.
+3. En la lista, ponte sobre Freekstyle, pulsa **X** y elige **Instalar Forwarder**.
+4. Si dice que la instalación está deshabilitada, elige **Habilitar**.
+5. Elige **Crear forwarder**. El icono ya queda en el menú de la consola.
+
+> [!WARNING]
+> Sphaira avisa de que instalar apps puede terminar en un bloqueo de Nintendo (ban). Este paso es opcional: el juego funciona igual desde el menú homebrew.
+
+No muevas la carpeta después, porque el icono busca el juego en `switch/freekstyle`. Para actualizar, reemplaza `freekstyle.nro` ahí mismo. En Switch 2, Sphaira no deja instalarlo.
+
 ## Qué te hace falta
 
 | | |

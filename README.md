@@ -20,6 +20,21 @@ You bring your own copy of the game. Nothing from the disc is in this repository
 
 It will not start from the album (applet mode): there is not enough memory there.
 
+### Put it on the HOME menu
+
+With [Sphaira](https://github.com/NaGaa95/sphaira), a free homebrew menu, Freekstyle gets its own icon next to your other games and opens directly, with no need to hold R.
+
+1. Download [`sphaira.zip`](https://github.com/NaGaa95/sphaira/releases/latest) and copy `sphaira.nro` into the `switch` folder of the microSD card.
+2. Open the homebrew menu holding R, as usual, and go into Sphaira.
+3. In the list, highlight Freekstyle, press **X** and choose **Install Forwarder**.
+4. If it says that installing is disabled, choose **Enable**.
+5. Choose **Create Forwarder**. The icon is now on the HOME menu.
+
+> [!WARNING]
+> Sphaira warns that installing apps can lead to a ban from Nintendo. This step is optional: the game works just the same from the homebrew menu.
+
+Don't move the folder afterwards, because the icon looks for the game in `switch/freekstyle`. To update, replace `freekstyle.nro` in place. On Switch 2, Sphaira won't install it.
+
 ## What you need
 
 | | |

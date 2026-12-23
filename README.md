@@ -4,7 +4,7 @@
 
 # Freekstyle NX
 
-A native Nintendo Switch port of **Freekstyle**, the 2002 PlayStation 2 motocross game. It is not an emulator: the game's program is translated to C++ ahead of time with [PS2Recomp](https://github.com/ran-j/PS2Recomp), compiled for the Switch's ARM processor and run on a rewritten runtime that draws with the console's GPU.
+A native Nintendo Switch port of **Freekstyle**, the 2002 PlayStation 2 motocross game. It is not an emulator: the game’s program is translated to C++ ahead of time with [PS2Recomp](https://github.com/ran-j/PS2Recomp), compiled for the Switch’s ARM processor and run on a rewritten runtime that draws with the console’s GPU.
 
 You bring your own copy of the game. Nothing from the disc is in this repository.
 
@@ -23,7 +23,7 @@ You bring your own copy of the game. Nothing from the disc is in this repository
 ## Get it running
 
 1. **Make your ZIP.** Open **[alexmonroy69.github.io/Freekstyle-NX](https://alexmonroy69.github.io/Freekstyle-NX/?lang=en)** and choose the ISO of your disc. The page checks it, adds the port and gives you a ZIP. It all happens in your browser; the ISO is not uploaded anywhere.
-2. **Unzip it into the switch folder.** Into the `switch` folder of the microSD card. You should end up with `switch/freekstyle/freekstyle.nro`.
+2. **Unzip it into the switch folder.** That is the `switch` folder on the microSD card. You should end up with `switch/freekstyle/freekstyle.nro`.
 3. **Hold R and open any game.** That opens the homebrew menu with all the memory. It won’t start from the album, which has too little.
 4. **Open Freekstyle.** Choose your language when it starts. Your saves are kept in that same folder, inside `mc0`.
 
@@ -104,9 +104,9 @@ The full list, with the debugging options, is in [`documentacion/TECNICO.md`](do
 | File | What it is |
 |---|---|
 | `freekstyle.nro` | The port |
-| `SLES_507.53` | The game's executable, from your disc |
+| `SLES_507.53` | The game’s executable, from your disc |
 | `FREEKDAT.PS2`, `SXDATA/` | Tracks, riders, music and videos, from your disc |
-| `MODULES/` | The PS2's sound and controller modules, from your disc |
+| `MODULES/` | The PS2’s sound and controller modules, from your disc |
 | `opciones.txt` | The options |
 | `mc0/` | Your saves |
 | `capturas/` | Your screenshots |
@@ -123,9 +123,9 @@ It is not an emulator. The game’s program is translated to C++ once, beforehan
 | Graphics chip | The port receives the same drawing orders and carries them out on the Switch’s graphics chip, at a higher resolution |
 | Sound chip | It is emulated in full, with its 48 voices and its reverb, and runs the sound modules on your disc |
 | Video decoder | It is written again for the Switch. While a video plays, the game follows the real clock, so the sound doesn’t break up |
-| Sony's libraries | 181 functions of the PS2 development kit that the game carries inside are replaced with code written for the port |
+| Sony’s libraries | 181 functions of the PS2 development kit that the game carries inside are replaced with code written for the port |
 
-Each part has its own core: the game's code and the input/output processor run on the first, vector unit 1 on the second and graphics on the third. The Switch leaves three of its four cores to games.
+Each part has its own core: the game’s code and the input/output processor run on the first, vector unit 1 on the second and graphics on the third. The Switch leaves three of its four cores to games.
 
 ### How it got to 50 frames per second
 
@@ -179,9 +179,9 @@ Each language is one file in `docs/idiomas/`. To add another, copy one of them, 
 
 The code in this repository is free software under the **[GNU General Public License, version 3](LICENSE)**.
 
-**That licence covers only this project's own source code and its modifications to the PS2Recomp runtime.** The files, code, music, videos, art and trademarks of the original game remain the property of **Electronic Arts** and **Page 44 Studios**. None of them is included or shared here, and each user must provide their own legal copy of the game.
+**That licence covers only this project’s own source code and its modifications to the PS2Recomp runtime.** The files, code, music, videos, art and trademarks of the original game remain the property of **Electronic Arts** and **Page 44 Studios**. None of them is included or shared here, and each user must provide their own legal copy of the game.
 
-The port's executable carries the translated game code, so it is published locked with a key calculated from the executable on your own disc. Without the disc it cannot be opened.
+The port’s executable carries the translated game code, so it is published locked with a key calculated from the executable on your own disc. Without the disc it cannot be opened.
 
 This is a non-profit fan project. It is not affiliated with, or endorsed by, Electronic Arts, Page 44 Studios, Sony or Nintendo. Freekstyle and EA SPORTS BIG are trademarks of Electronic Arts; PlayStation is a trademark of Sony; Nintendo Switch is a trademark of Nintendo.
 

@@ -189,4 +189,4 @@ Das ist ein nicht kommerzielles Fanprojekt. Es steht in keiner Verbindung zu Ele
 
 Gemacht von **Alex Monroy**. Folge dem Projekt auf **[TikTok, @alex_monroy699](https://www.tiktok.com/@alex_monroy699)**.
 
-Grundlage sind [PS2Recomp](https://github.com/ran-j/PS2Recomp), von ran-j und Mitwirkenden (GPL-3.0), [raylib](https://github.com/raysan5/raylib), [SDL2](https://github.com/libsdl-org/SDL), [sse2neon](https://github.com/DLTcollab/sse2neon), [Mesa](https://www.mesa3d.org/) und devkitA64 und libnx, von [devkitPro](https://devkitpro.org/). Seite und Logo verwenden die Schrift [Archivo](https://github.com/Omnibus-Type/Archivo) (OFL).
+Grundlage sind [PS2Recomp](https://github.com/ran-j/PS2Recomp), von ran-j und Mitwirkenden (GPL-3.0), [raylib](https://github.com/raysan5/raylib), [SDL2](https://github.com/libsdl-org/SDL), [sse2neon](https://github.com/DLTcollab/sse2neon), [Mesa](https://www.mesa3d.org/) und devkitA64 und libnx, von [devkitPro](https://devkitpro.org/). Die Seite verwendet die Schrift [Archivo](https://github.com/Omnibus-Type/Archivo). Logo und Überschriften verwenden Filo NX, die für dieses Projekt aus Archivo geschnitten wurde (beide OFL).

@@ -189,4 +189,4 @@ L’eseguibile del port contiene il codice tradotto del gioco, perciò viene pub
 
 Fatto da **Alex Monroy**. Segui il progetto su **[TikTok, @alex_monroy699](https://www.tiktok.com/@alex_monroy699)**.
 
-Si basa su [PS2Recomp](https://github.com/ran-j/PS2Recomp), di ran-j e collaboratori (GPL-3.0), [raylib](https://github.com/raysan5/raylib), [SDL2](https://github.com/libsdl-org/SDL), [sse2neon](https://github.com/DLTcollab/sse2neon), [Mesa](https://www.mesa3d.org/) e devkitA64 e libnx, di [devkitPro](https://devkitpro.org/). La pagina e il logo usano il carattere [Archivo](https://github.com/Omnibus-Type/Archivo) (OFL).
+Si basa su [PS2Recomp](https://github.com/ran-j/PS2Recomp), di ran-j e collaboratori (GPL-3.0), [raylib](https://github.com/raysan5/raylib), [SDL2](https://github.com/libsdl-org/SDL), [sse2neon](https://github.com/DLTcollab/sse2neon), [Mesa](https://www.mesa3d.org/) e devkitA64 e libnx, di [devkitPro](https://devkitpro.org/). La pagina usa il carattere [Archivo](https://github.com/Omnibus-Type/Archivo). Il logo e i titoli usano Filo NX, ricavato da Archivo per questo progetto (entrambi OFL).

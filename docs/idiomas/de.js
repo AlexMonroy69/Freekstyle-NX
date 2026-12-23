@@ -9,7 +9,7 @@ IDIOMAS.de = {
     'm-zip': 'ZIP erstellen', 'm-port': 'Der Port', 'm-instalar': 'Installieren', 'm-consola': 'HOME-Menü', 'm-controles': 'Steuerung', 'm-hecho': 'Technik', 'm-preguntas': 'Fragen',
     'h1': 'Nativ auf deiner Switch',
     'lema': 'Das Motocross-Spiel der PS2, ohne Emulator und mit 50 Bildern pro Sekunde. Die Disc bringst du mit.',
-    'fondo-alt': 'Ein Fahrer mitten im Sprung über eine Erdrampe, der Sonne entgegen. Bild aus dem Port, ohne die Anzeigen.',
+    'fondo-alt': 'Plakat in Schwarz, Rot und Weiß: ein Fahrer mitten im Sprung, der Sonne entgegen. Es ist aus einem Bild des Ports gemacht.',
     'privado': 'Dein ISO bleibt auf deinem Gerät',
 
     'falta': 'Was du brauchst',

@@ -189,4 +189,4 @@ Este é um projeto de fã, sem fins lucrativos. Não tem relação com a Electro
 
 Feito por **Alex Monroy**. Acompanhe o projeto no **[TikTok, @alex_monroy699](https://www.tiktok.com/@alex_monroy699)**.
 
-Usa como base [PS2Recomp](https://github.com/ran-j/PS2Recomp), de ran-j e colaboradores (GPL-3.0), [raylib](https://github.com/raysan5/raylib), [SDL2](https://github.com/libsdl-org/SDL), [sse2neon](https://github.com/DLTcollab/sse2neon), [Mesa](https://www.mesa3d.org/) e devkitA64 e libnx, da [devkitPro](https://devkitpro.org/). A página e o logotipo usam a fonte [Archivo](https://github.com/Omnibus-Type/Archivo) (OFL).
+Usa como base [PS2Recomp](https://github.com/ran-j/PS2Recomp), de ran-j e colaboradores (GPL-3.0), [raylib](https://github.com/raysan5/raylib), [SDL2](https://github.com/libsdl-org/SDL), [sse2neon](https://github.com/DLTcollab/sse2neon), [Mesa](https://www.mesa3d.org/) e devkitA64 e libnx, da [devkitPro](https://devkitpro.org/). A página usa a fonte [Archivo](https://github.com/Omnibus-Type/Archivo). O logotipo e os títulos usam a Filo NX, recortada a partir da Archivo para este projeto (as duas, OFL).

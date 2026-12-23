@@ -9,7 +9,7 @@ IDIOMAS.fr = {
     'm-zip': 'Créer le ZIP', 'm-port': 'Le portage', 'm-instalar': 'Installer', 'm-consola': 'Menu HOME', 'm-controles': 'Commandes', 'm-hecho': 'Coulisses', 'm-preguntas': 'Questions',
     'h1': 'Natif sur votre Switch',
     'lema': 'Le jeu de motocross de la PS2, sans émulateur et à 50 images par seconde. À vous de fournir le disque.',
-    'fondo-alt': 'Un pilote en plein saut au-dessus d’une rampe de terre, face au soleil. Image du portage, sans les indicateurs à l’écran.',
+    'fondo-alt': 'Affiche en noir, rouge et blanc d’un pilote en plein saut, face au soleil. Elle est faite à partir d’une image du portage.',
     'privado': 'Votre ISO ne quitte pas votre appareil',
 
     'falta': 'Ce qu’il vous faut',

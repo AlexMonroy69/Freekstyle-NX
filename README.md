@@ -189,4 +189,4 @@ This is a non-profit fan project. It is not affiliated with, or endorsed by, Ele
 
 Made by **Alex Monroy**. Follow the project on **[TikTok, @alex_monroy699](https://www.tiktok.com/@alex_monroy699)**.
 
-It builds on [PS2Recomp](https://github.com/ran-j/PS2Recomp), by ran-j and contributors (GPL-3.0), [raylib](https://github.com/raysan5/raylib), [SDL2](https://github.com/libsdl-org/SDL), [sse2neon](https://github.com/DLTcollab/sse2neon), [Mesa](https://www.mesa3d.org/) and devkitA64 and libnx, from [devkitPro](https://devkitpro.org/). The page and the logo use the [Archivo](https://github.com/Omnibus-Type/Archivo) typeface (OFL).
+It builds on [PS2Recomp](https://github.com/ran-j/PS2Recomp), by ran-j and contributors (GPL-3.0), [raylib](https://github.com/raysan5/raylib), [SDL2](https://github.com/libsdl-org/SDL), [sse2neon](https://github.com/DLTcollab/sse2neon), [Mesa](https://www.mesa3d.org/) and devkitA64 and libnx, from [devkitPro](https://devkitpro.org/). The page uses the [Archivo](https://github.com/Omnibus-Type/Archivo) typeface. The logo and the headings use Filo NX, cut from Archivo for this project (both OFL).

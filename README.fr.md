@@ -189,4 +189,4 @@ C’est un projet de fan, à but non lucratif. Il n’a aucun lien avec Electron
 
 Créé par **Alex Monroy**. Suivez le projet sur **[TikTok, @alex_monroy699](https://www.tiktok.com/@alex_monroy699)**.
 
-Il s’appuie sur [PS2Recomp](https://github.com/ran-j/PS2Recomp), de ran-j et ses contributeurs (GPL-3.0), [raylib](https://github.com/raysan5/raylib), [SDL2](https://github.com/libsdl-org/SDL), [sse2neon](https://github.com/DLTcollab/sse2neon), [Mesa](https://www.mesa3d.org/) et devkitA64 et libnx, de [devkitPro](https://devkitpro.org/). La page et le logo utilisent la police [Archivo](https://github.com/Omnibus-Type/Archivo) (OFL).
+Il s’appuie sur [PS2Recomp](https://github.com/ran-j/PS2Recomp), de ran-j et ses contributeurs (GPL-3.0), [raylib](https://github.com/raysan5/raylib), [SDL2](https://github.com/libsdl-org/SDL), [sse2neon](https://github.com/DLTcollab/sse2neon), [Mesa](https://www.mesa3d.org/) et devkitA64 et libnx, de [devkitPro](https://devkitpro.org/). La page utilise la police [Archivo](https://github.com/Omnibus-Type/Archivo). Le logo et les titres utilisent Filo NX, taillée dans Archivo pour ce projet (les deux sous OFL).

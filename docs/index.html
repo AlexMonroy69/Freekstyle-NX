@@ -9,9 +9,9 @@
 <meta property="og:title" content="Freekstyle NX">
 <meta property="og:description" content="Freekstyle (PS2), nativo en Nintendo Switch. Tú pones tu disco. / Native on Nintendo Switch. Bring your own disc.">
 <meta property="og:url" content="https://alexmonroy69.github.io/Freekstyle-NX/">
-<meta property="og:image" content="https://alexmonroy69.github.io/Freekstyle-NX/img/portada.jpg?v=2">
+<meta property="og:image" content="https://alexmonroy69.github.io/Freekstyle-NX/img/portada.jpg?v=3">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#0D0202">
+<meta name="theme-color" content="#EB1010">
 <link rel="icon" href="img/marca-96.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icono.jpg">
 <link rel="canonical" href="https://alexmonroy69.github.io/Freekstyle-NX/">
@@ -21,11 +21,11 @@
 <link rel="alternate" hreflang="fr" href="https://alexmonroy69.github.io/Freekstyle-NX/?lang=fr">
 <link rel="alternate" hreflang="de" href="https://alexmonroy69.github.io/Freekstyle-NX/?lang=de">
 <link rel="alternate" hreflang="it" href="https://alexmonroy69.github.io/Freekstyle-NX/?lang=it">
-<link rel="preload" href="fuentes/archivo-titulos.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="estilo.css?v=7">
+<link rel="preload" href="fuentes/filo-nx.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css?v=13">
 <script>
   // El idioma, antes de pintar: el del enlace, el que se eligió la última vez o el del navegador. El inglés ya viene en la página.
-  var IDIOMAS = { en: {} }, VERSION = '7';
+  var IDIOMAS = { en: {} }, VERSION = '13';
   function traeIdioma(i, listo) {
     if (IDIOMAS[i]) return listo && listo();
     var s = document.getElementById('idioma-' + i);
@@ -69,7 +69,7 @@
 </div>
 
 <header class="barra">
-  <a class="marca" href="./"><img src="img/logo-barra.webp" alt="Freekstyle NX" width="196" height="58"></a>
+  <a class="marca" href="./"><img src="img/casco.svg" alt="" width="93" height="55"><span>Freekstyle <b>NX</b></span></a>
   <nav class="menu" id="menu" aria-label="Sections" data-aria="secciones">
     <a class="solo-panel" href="#zip" data-t="m-zip">Make your ZIP</a>
     <a href="#port" data-t="m-port">The port</a>
@@ -91,11 +91,12 @@
 <main>
 <section class="portada">
   <picture>
-    <source media="(max-width: 760px)" srcset="img/salto-alto.webp" width="744" height="980">
-    <img class="fondo" src="img/salto-ancho.webp" width="1536" height="864" fetchpriority="high" alt="A rider in mid-jump over a dirt ramp, facing the sun. Image from the port, without the on-screen counters." data-alt="fondo-alt">
+    <source media="(max-width: 600px)" srcset="img/piloto-alto.webp" width="900" height="820">
+    <source media="(max-width: 1000px)" srcset="img/piloto-medio.webp" width="1500" height="780">
+    <img class="fondo" src="img/piloto-ancho.webp" width="1800" height="860" fetchpriority="high" alt="Poster in black, red and white of a rider in mid-jump, facing the sun. Made from an image of the port." data-alt="fondo-alt">
   </picture>
   <div class="lema">
-    <h1><img src="img/logo.webp" alt="Freekstyle NX" width="1200" height="452" fetchpriority="high"><span data-t="h1">Native on your Switch</span></h1>
+    <h1><img src="img/nombre.svg" alt="Freekstyle NX" width="1703" height="511"><span data-t="h1">Native on your Switch</span></h1>
     <p data-t="lema">The PS2 motocross game, with no emulator, at 50 frames per second. You bring your disc.</p>
   </div>
 </section>
@@ -112,12 +113,12 @@
     </div>
     <span class="signo" aria-hidden="true">+</span>
     <div class="pieza" data-pieza="port">
-      <span class="figura"><img src="img/marca.webp" alt="" width="88" height="88"><svg class="aro" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47"/></svg><span class="sello"></span></span>
+      <span class="figura"><img src="img/casco-solo.svg" alt="" width="100" height="77"><svg class="aro" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47"/></svg><span class="sello"></span></span>
       <b></b><small></small>
     </div>
     <span class="signo" aria-hidden="true">=</span>
     <div class="pieza" data-pieza="zip">
-      <span class="figura"><svg class="sd" viewBox="0 0 64 80" width="64" height="80" aria-hidden="true"><path d="M7 0h33q6 0 6 6v13.500l-3.200 3.200v5l3.200 3.200v2l15.500 12.600Q64 47.500 64 51v22q0 7-7 7H7q-7 0-7-7V7q0-7 7-7Z"/><path d="M8 7v9M15 7v9M22 7v9M29 7v9M36 7v9" stroke="#8E8E96" stroke-width="3.400" stroke-linecap="round"/><text x="8" y="66">ZIP</text></svg><svg class="aro" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47"/></svg><span class="sello"></span></span>
+      <span class="figura"><svg class="sd" viewBox="0 0 64 80" width="64" height="80" aria-hidden="true"><path d="M7 0h33q6 0 6 6v13.500l-3.200 3.200v5l3.200 3.200v2l15.500 12.600Q64 47.500 64 51v22q0 7-7 7H7q-7 0-7-7V7q0-7 7-7Z"/><path d="M8 7v9M15 7v9M22 7v9M29 7v9M36 7v9" stroke="#000" stroke-width="3.600"/><text x="8" y="66">ZIP</text></svg><svg class="aro" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47"/></svg><span class="sello"></span></span>
       <b></b><small></small>
     </div>
   </div>
@@ -269,7 +270,7 @@
       <li data-t="sph5">There you can change the icon for any picture of yours. When it’s ready, choose <strong>Create Forwarder</strong>.</li>
     </ol>
     <div class="bandera">
-      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3 1.800 20.500h20.400Z" fill="#FFC800" stroke="#000" stroke-width="1.600" stroke-linejoin="round"/><path d="M12 9.500v5M12 17.300v.01" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg>
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2 .8 21.500h22.400Z" fill="#EB1010"/><path d="M12 9v5.500M12 16.300v2.500" stroke="#fff" stroke-width="2.500"/></svg>
       <p data-t="sph-aviso">Sphaira warns that installing apps can lead to a ban from Nintendo. This step is optional: the game works just the same from the homebrew menu.</p>
     </div>
     <p class="nota" data-t="sph-nota">Don’t move the folder afterwards: the icon looks for the game in <code>switch/freekstyle</code>. To update, replace <code>freekstyle.nro</code> in place. On Switch 2, Sphaira won’t install it.</p>
@@ -387,7 +388,7 @@
     <a href="https://github.com/AlexMonroy69">GitHub</a>
   </p>
 </footer>
-<script src="js/pagina.js?v=7"></script>
-<script src="js/menu.js?v=7"></script>
+<script src="js/pagina.js?v=13"></script>
+<script src="js/menu.js?v=13"></script>
 </body>
 </html>

@@ -9,7 +9,7 @@ IDIOMAS.pt = {
     'm-zip': 'Criar o ZIP', 'm-port': 'O port', 'm-instalar': 'Instalar', 'm-consola': 'Menu HOME', 'm-controles': 'Controles', 'm-hecho': 'Como foi feito', 'm-preguntas': 'Perguntas',
     'h1': 'Nativo no seu Switch',
     'lema': 'O jogo de motocross do PS2, sem emulador e a 50 quadros por segundo. O disco é por sua conta.',
-    'fondo-alt': 'Um piloto em pleno salto sobre uma rampa de terra, de frente para o sol. Imagem do port, sem os marcadores da tela.',
+    'fondo-alt': 'Pôster em preto, vermelho e branco de um piloto em pleno salto, de frente para o sol. Foi feito com uma imagem do port.',
     'privado': 'Seu ISO não sai do seu aparelho',
 
     'falta': 'Do que você precisa',

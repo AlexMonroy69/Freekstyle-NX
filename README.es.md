@@ -189,4 +189,4 @@ Es un proyecto de un fan, sin ánimo de lucro. No tiene relación con Electronic
 
 Hecho por **Alex Monroy**. Sigue el proyecto en **[TikTok, @alex_monroy699](https://www.tiktok.com/@alex_monroy699)**.
 
-Se apoya en [PS2Recomp](https://github.com/ran-j/PS2Recomp), de ran-j y colaboradores (GPL-3.0), [raylib](https://github.com/raysan5/raylib), [SDL2](https://github.com/libsdl-org/SDL), [sse2neon](https://github.com/DLTcollab/sse2neon), [Mesa](https://www.mesa3d.org/) y devkitA64 y libnx, de [devkitPro](https://devkitpro.org/). La página y el logo usan la letra [Archivo](https://github.com/Omnibus-Type/Archivo) (OFL).
+Se apoya en [PS2Recomp](https://github.com/ran-j/PS2Recomp), de ran-j y colaboradores (GPL-3.0), [raylib](https://github.com/raysan5/raylib), [SDL2](https://github.com/libsdl-org/SDL), [sse2neon](https://github.com/DLTcollab/sse2neon), [Mesa](https://www.mesa3d.org/) y devkitA64 y libnx, de [devkitPro](https://devkitpro.org/). La página usa la letra [Archivo](https://github.com/Omnibus-Type/Archivo). El logo y los títulos usan Filo NX, recortada a partir de Archivo para este proyecto (las dos, OFL).

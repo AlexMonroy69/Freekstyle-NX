@@ -54,7 +54,7 @@ IDIOMAS.fr = {
     'arch-port': 'le portage', 'arch-disco': 'de votre disque', 'arch-opciones': 'résolution, 4:3…',
 
     'consola': 'Ajoutez-le au menu HOME',
-    'consola-p': 'Avec <a href="https://github.com/NaGaa95/sphaira">Sphaira</a>, un menu homebrew gratuit, Freekstyle a sa propre icône à côté de vos autres jeux. Il se lance directement, sans maintenir <span class="junto"><kbd>R</kbd>.</span>',
+    'consola-p': 'Avec <a href="https://github.com/NaGaa95/sphaira">Sphaira</a>, un menu homebrew gratuit, Freekstyle a sa propre icône à côté de vos autres jeux. Il se lance directement, sans maintenir <span class="junto"><kbd>R</kbd>.</span> L’icône porte le logo original du jeu, que la page prend dans votre ISO ; si vous préférez une autre image, changez-la au moment de créer le ZIP.',
     'sph1': 'Téléchargez <a href="https://github.com/NaGaa95/sphaira/releases/latest"><code>sphaira.zip</code></a> et copiez <code>sphaira.nro</code> dans le dossier <code>switch</code> de la carte microSD.',
     'sph2': 'Ouvrez le menu homebrew en maintenant <span class="junto"><kbd>R</kbd>,</span> comme d’habitude, et entrez dans Sphaira.',
     'sph3': 'Dans la liste, placez-vous sur Freekstyle, appuyez sur <kbd class="r">X</kbd> et choisissez <strong>Installer un forwarder</strong>.',
@@ -113,6 +113,7 @@ IDIOMAS.fr = {
     nadaRaton: 'Choisissez l’ISO de votre disque ou déposez-le ici. La page le vérifie, y ajoute le portage et vous donne le ZIP pour la carte microSD.',
     nadaSinPort: 'Le téléchargement ouvrira après le dernier test sur la console. En attendant, vous pouvez vérifier que votre ISO convient.',
     suelta: 'Déposez l’ISO ici.',
+    icono: 'Voici l’icône que vous verrez sur la console, avec le logo original de votre disque.', iconoPort: 'Voici l’icône que vous verrez sur la console.', iconoMal: 'Cette image ne peut pas être utilisée. Essayez un JPG ou un PNG.', cambiarIcono: 'Changer l’icône',
     pasoDisco: 'Identification du disque.', pasoPort: 'Téléchargement du portage, puis ouverture avec votre disque.', pasoZip: 'Assemblage des fichiers du jeu. Ne fermez pas cette page.',
     fin: (d) => `${d.nombre}, avec ${d.archivos} fichiers. Enregistrez-le et décompressez-le dans le dossier switch de la carte microSD.`,
     finSolo: (d) => `C’est la version ${d.version}. Copiez ${d.nombre} par-dessus celui de switch/freekstyle.`,

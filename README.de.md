@@ -31,7 +31,7 @@ Deine Kopie des Spiels bringst du selbst mit. In diesem Repository liegt nichts 
 
 ### Leg es ins HOME-Menü
 
-Mit [Sphaira](https://github.com/NaGaa95/sphaira), einem kostenlosen Homebrew-Menü, bekommt Freekstyle ein eigenes Symbol neben deinen anderen Spielen. Es startet direkt, ohne dass du **R** hältst.
+Mit [Sphaira](https://github.com/NaGaa95/sphaira), einem kostenlosen Homebrew-Menü, bekommt Freekstyle ein eigenes Symbol neben deinen anderen Spielen. Es startet direkt, ohne dass du **R** hältst. Das Symbol trägt das Original-Logo des Spiels, das die Seite aus deiner ISO holt; möchtest du lieber ein anderes Bild, änderst du es beim Erstellen des ZIP.
 
 1. Lade [`sphaira.zip`](https://github.com/NaGaa95/sphaira/releases/latest) herunter und kopiere `sphaira.nro` in den Ordner `switch` der microSD-Karte.
 2. Öffne wie immer das Homebrew-Menü, indem du **R** hältst, und geh in Sphaira.

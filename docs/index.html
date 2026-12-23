@@ -22,10 +22,10 @@
 <link rel="alternate" hreflang="de" href="https://alexmonroy69.github.io/Freekstyle-NX/?lang=de">
 <link rel="alternate" hreflang="it" href="https://alexmonroy69.github.io/Freekstyle-NX/?lang=it">
 <link rel="preload" href="fuentes/filo-nx.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="estilo.css?v=19">
+<link rel="stylesheet" href="estilo.css?v=20">
 <script>
   // El idioma, antes de pintar: el del enlace, el que se eligió la última vez o el del navegador. El inglés ya viene en la página.
-  var IDIOMAS = { en: {} }, VERSION = '19';
+  var IDIOMAS = { en: {} }, VERSION = '20';
   function traeIdioma(i, listo) {
     if (IDIOMAS[i]) return listo && listo();
     var s = document.getElementById('idioma-' + i);
@@ -105,6 +105,10 @@
   <div class="explica">
     <h2 id="titulo-zip"></h2>
     <p id="aviso" role="status" aria-live="polite"></p>
+    <div class="icono" id="icono" hidden>
+      <img id="ver-icono" src="img/icono.jpg" width="256" height="256" alt="" loading="lazy">
+      <p><span role="status"></span> <button type="button" id="cambiar-icono"></button></p>
+    </div>
   </div>
   <div class="cuenta">
     <div class="pieza" data-pieza="disco">
@@ -127,6 +131,7 @@
     <a class="boton fuego" id="guardar" hidden></a>
     <button type="button" class="boton linea" id="otro" hidden></button>
     <input type="file" id="archivo" hidden>
+    <input type="file" id="imagen" accept="image/*" hidden>
     <p class="privado"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 9V6.5a5 5 0 0 1 10 0V9m-11 0h12v9H4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span data-t="privado">Your ISO never leaves your device</span></p>
   </div>
 </section>
@@ -265,7 +270,7 @@
 <section class="hoja consola" id="menu-consola">
   <div class="cabeza">
     <h2 data-t="consola">Put it on the HOME menu</h2>
-    <p data-t="consola-p">With <a href="https://github.com/NaGaa95/sphaira">Sphaira</a>, a free homebrew menu, Freekstyle gets its own icon next to your other games. It opens directly, with no need to hold <span class="junto"><kbd>R</kbd>.</span></p>
+    <p data-t="consola-p">With <a href="https://github.com/NaGaa95/sphaira">Sphaira</a>, a free homebrew menu, Freekstyle gets its own icon next to your other games. It opens directly, with no need to hold <span class="junto"><kbd>R</kbd>.</span> The icon carries the game’s original logo, which this page takes from your ISO; if you’d rather have another picture, change it when you make the ZIP.</p>
   </div>
   <div class="pantalla" aria-hidden="true">
     <p class="hora">10:42</p>
@@ -400,7 +405,7 @@
     <a href="https://github.com/AlexMonroy69">GitHub</a>
   </p>
 </footer>
-<script src="js/pagina.js?v=19"></script>
-<script src="js/menu.js?v=19"></script>
+<script src="js/pagina.js?v=20"></script>
+<script src="js/menu.js?v=20"></script>
 </body>
 </html>

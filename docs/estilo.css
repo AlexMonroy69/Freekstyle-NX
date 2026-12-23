@@ -97,6 +97,13 @@ h1 span { display: block; margin-top: .8rem; font-size: clamp(1.8rem, 3vw, 2.75r
 .taller h2 { font-size: clamp(1.7rem, 2.6vw, 2.2rem); }
 #aviso { min-height: 4.65em; margin-top: .6rem; color: var(--gris); }
 [data-estado=fallo] #aviso { color: var(--blanco); }
+.icono { display: grid; grid-template-columns: 5.6rem minmax(0, 1fr); gap: 1.1rem; align-items: center; margin: .9rem 0 0 4px; }
+.icono[hidden] { display: none; }
+.icono img { outline: 2px solid var(--blanco); outline-offset: 2px; }
+.icono p { color: var(--gris); font-size: 1rem; line-height: 1.4; }
+.icono button { display: block; padding: .5rem 0 .3rem; border: 0; background: none; color: var(--blanco); font: inherit; font-weight: 740; text-align: left; text-decoration: underline var(--rojo) 2px; text-underline-offset: .3em; cursor: pointer; }
+.icono button[hidden] { display: none; }
+.icono button:hover { text-decoration-color: var(--blanco); }
 .taller.encima { background: linear-gradient(var(--granate), var(--granate)) content-box; }
 .cuenta { display: flex; align-items: flex-start; justify-content: center; gap: .55rem; }
 .pieza { width: 6.6rem; text-align: center; }
@@ -353,6 +360,8 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
   .taller .cuenta { order: 1; }
   #aviso { order: 2; min-height: 4.65em; margin: 0; text-align: center; text-wrap: pretty; }
   .taller h2 { text-align: center; }
+  .icono { order: 2; margin: 0 4px; }
+  .icono button { min-height: 2.75rem; }
   .taller .mandos { order: 3; display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }
   .mandos .boton { width: 100%; }
   .privado { margin: .25rem 0 0; }

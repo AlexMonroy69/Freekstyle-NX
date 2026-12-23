@@ -3,6 +3,7 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const taller = $('zip'), titulo = $('titulo-zip'), aviso = $('aviso'), elegir = $('elegir'), guardar = $('guardar'), otro = $('otro'), archivo = $('archivo');
+  const icono = $('icono'), verIcono = $('ver-icono'), cambiarIcono = $('cambiar-icono'), imagen = $('imagen');
   const piezas = {};
   for (const p of document.querySelectorAll('[data-pieza]')) piezas[p.dataset.pieza] = p;
   const raton = matchMedia('(hover: hover) and (pointer: fine)'); // en el móvil no se arrastran archivos
@@ -18,6 +19,7 @@
     nadaRaton: 'Choose the ISO of your disc or drop it here. This page checks it, adds the port and gives you the ZIP for the microSD card.',
     nadaSinPort: 'Downloads open once the last test on the console is done. In the meantime you can check whether your ISO works.',
     suelta: 'Drop the ISO here.',
+    icono: 'This is the icon you’ll see on the console, with the original logo from your disc.', iconoPort: 'This is the icon you’ll see on the console.', iconoMal: 'That picture can’t be used. Try a JPG or a PNG.', cambiarIcono: 'Change the icon',
     pasoDisco: 'Checking which disc this is.', pasoPort: 'Downloading the port and opening it with your disc.', pasoZip: 'Putting the game files together. Don’t close this page.',
     fin: (d) => `${d.nombre}, with ${d.archivos} files. Save it and unzip it in the switch folder of your microSD card.`,
     finSolo: (d) => `This is version ${d.version}. Copy ${d.nombre} over the one in switch/freekstyle.`,
@@ -86,6 +88,11 @@
     elegir.textContent = t(fase === 'fallo' ? 'otro' : publicada === '' ? 'comprobar' : 'elegir');
     otro.hidden = !elegir.hidden;
     otro.textContent = t(trabaja ? 'cancelar' : 'otro');
+    icono.hidden = fase !== 'listo' && !(soloFaltaElPort && e.icono);
+    if (!icono.hidden) { const src = e.icono || 'img/icono.jpg'; if (verIcono.getAttribute('src') !== src) verIcono.src = src; icono.querySelector('span').textContent = t(e.iconoMal ? 'iconoMal' : e.icono && !e.tuyo ? 'icono' : 'iconoPort'); }
+    cambiarIcono.hidden = fase !== 'listo';
+    cambiarIcono.textContent = t('cambiarIcono');
+    for (const i of document.querySelectorAll('.fila img')) { const src = e.icono || 'img/icono.jpg'; if (i.getAttribute('src') !== src) i.src = src; } // y así saldrá en el menú de la consola
     guardar.hidden = fase !== 'listo';
     if (fase === 'listo') { guardar.href = enlace; guardar.download = e.nombre; guardar.textContent = t('guardar', { solo: e.solo, nombre: e.nombre, tam: pesa(e.pesa) }); }
   }
@@ -96,6 +103,8 @@
     obrero = null;
     if (enlace) URL.revokeObjectURL(enlace);
     enlace = '';
+    if (estado.icono) URL.revokeObjectURL(estado.icono);
+    estado.icono = '';
   }
   function empieza(f) {
     if (!f) return;
@@ -113,11 +122,16 @@
         if (m.version) estado.version = m.version;
         if (m.paso === 'port') estado.partePort = m.parte;
         if (m.paso === 'zip') { if (igual && Math.floor(m.parte * 100) === Math.floor((estado.parteZip || 0) * 100)) return; estado.parteZip = m.parte; }
+      } else if (m.tipo === 'iconoMal') {
+        estado.iconoMal = true;
       } else if (m.tipo === 'listo') {
+        const tuyo = estado.fase === 'listo'; // ya estaba: vuelve con la imagen que se eligió
+        for (const u of [enlace, estado.icono]) if (u) URL.revokeObjectURL(u);
         enlace = URL.createObjectURL(m.blob);
-        estado = { fase: 'listo', region: 'PAL', version: m.version, solo: m.solo, nombre: m.nombre, archivos: m.archivos, pesa: m.blob.size, blob: m.blob };
+        estado = { fase: 'listo', region: 'PAL', version: m.version, solo: m.solo, nombre: m.nombre, archivos: m.archivos, pesa: m.blob.size, blob: m.blob, tuyo, icono: m.icono ? URL.createObjectURL(m.icono) : '' };
       } else {
-        estado = { fase: 'fallo', region: estado.region, version: estado.version, codigo: m.codigo, datos: m.datos, detalle: m.detalle };
+        const ic = m.datos && m.datos.icono;
+        estado = { fase: 'fallo', region: estado.region, version: estado.version, codigo: m.codigo, datos: m.datos, detalle: m.detalle, icono: ic ? URL.createObjectURL(ic) : '' };
       }
       pinta();
     };
@@ -131,12 +145,15 @@
   piezas.disco.addEventListener('click', () => { if (estado.fase === 'nada') pide(); }); // el hueco del disco también abre el selector
   archivo.addEventListener('change', () => empieza(archivo.files[0]));
   otro.addEventListener('click', () => { const trabajaba = !!obrero && estado.fase !== 'listo' && estado.fase !== 'fallo'; para(); estado = { fase: 'nada' }; pinta(); if (trabajaba) elegir.focus(); else pide(); });
+  const ponImagen = (f) => { if (f && obrero && estado.fase === 'listo') { estado.iconoMal = false; obrero.postMessage({ imagen: f }); } };
+  cambiarIcono.addEventListener('click', () => { imagen.value = ''; imagen.click(); });
+  imagen.addEventListener('change', () => ponImagen(imagen.files[0]));
   const trae = (e) => e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
   const encima = (n) => { const antes = dentro > 0; dentro = Math.max(0, n); if (dentro > 0 !== antes) { taller.classList.toggle('encima', dentro > 0); pinta(); } };
   addEventListener('dragenter', (e) => { if (trae(e)) { e.preventDefault(); encima(dentro + 1); } });
   addEventListener('dragover', (e) => { if (trae(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
   addEventListener('dragleave', (e) => { if (trae(e)) encima(dentro - 1); });
-  addEventListener('drop', (e) => { if (trae(e)) { e.preventDefault(); encima(0); empieza(e.dataTransfer.files[0]); } });
+  addEventListener('drop', (e) => { if (trae(e)) { e.preventDefault(); encima(0); const f = e.dataTransfer.files[0]; if (f && estado.fase === 'listo' && f.type.startsWith('image/')) ponImagen(f); else empieza(f); } });
   addEventListener('idioma', pinta);
   fetch('port/version.json').then((r) => r.json()).then((v) => { publicada = v.version || ''; pinta(); }).catch(() => {});
   pinta();

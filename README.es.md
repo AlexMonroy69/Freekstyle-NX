@@ -31,7 +31,7 @@ Tú pones tu copia del juego. En este repositorio no hay nada del disco.
 
 ### Ponlo en el menú de la consola
 
-Con [Sphaira](https://github.com/NaGaa95/sphaira), un menú homebrew gratuito, Freekstyle sale con su icono junto a tus demás juegos. Se abre directo, sin mantener **R**.
+Con [Sphaira](https://github.com/NaGaa95/sphaira), un menú homebrew gratuito, Freekstyle sale con su icono junto a tus demás juegos. Se abre directo, sin mantener **R**. El icono lleva el logo original del juego, que la página saca de tu ISO; si prefieres otra imagen, cámbiala al crear el ZIP.
 
 1. Descarga [`sphaira.zip`](https://github.com/NaGaa95/sphaira/releases/latest) y copia `sphaira.nro` en la carpeta `switch` de la microSD.
 2. Abre el menú homebrew manteniendo **R**, como siempre, y entra en Sphaira.

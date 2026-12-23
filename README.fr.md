@@ -31,7 +31,7 @@ Vous fournissez votre copie du jeu. Ce dépôt ne contient rien du disque.
 
 ### Ajoutez-le au menu HOME
 
-Avec [Sphaira](https://github.com/NaGaa95/sphaira), un menu homebrew gratuit, Freekstyle a sa propre icône à côté de vos autres jeux. Il se lance directement, sans maintenir **R**.
+Avec [Sphaira](https://github.com/NaGaa95/sphaira), un menu homebrew gratuit, Freekstyle a sa propre icône à côté de vos autres jeux. Il se lance directement, sans maintenir **R**. L’icône porte le logo original du jeu, que la page prend dans votre ISO ; si vous préférez une autre image, changez-la au moment de créer le ZIP.
 
 1. Téléchargez [`sphaira.zip`](https://github.com/NaGaa95/sphaira/releases/latest) et copiez `sphaira.nro` dans le dossier `switch` de la carte microSD.
 2. Ouvrez le menu homebrew en maintenant **R**, comme d’habitude, et entrez dans Sphaira.

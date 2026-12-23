@@ -203,7 +203,7 @@ Con el rasterizador por CPU la carrera a todo detalle cuesta ≈ 160 ms de CPU p
 
 ## Formatos del disco
 
-- `.LSC`: imagen "ipum" (`ipum`, tamaño, ancho, alto, nº de imágenes) + bitstream IDEC.
+- `.LSC`: imagen "ipum" (`ipum`, tamaño, ancho, alto, nº de imágenes) + bitstream IDEC. La página usa una, `SXDATA/FEND/FE.LSC`, para que el icono del juego lleve el logo original sin publicarlo: `docs/js/icono.js` la decodifica en el navegador (da los mismos bytes que el IPU del port), recorta el logo, lo pone sobre una foto del port y cambia el icono dentro del `.nro`.
 - `.FLM`: bloques de 0x6000/0x1000 bytes: `MGAV` (audio), `MPG2` (vídeo MPEG-2 512×512, cabecera de 0x40 bytes) y `LLIF` (relleno).
 - `SXDATA/AV/*.AV`: audio/vídeo en streaming (342 MB; uno por idioma).
 

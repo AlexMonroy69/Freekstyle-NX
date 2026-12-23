@@ -54,7 +54,7 @@ IDIOMAS.es = {
     'arch-port': 'el port', 'arch-disco': 'de tu disco', 'arch-opciones': 'resolución, 4:3…',
 
     'consola': 'Ponlo en el menú de la consola',
-    'consola-p': 'Con <a href="https://github.com/NaGaa95/sphaira">Sphaira</a>, un menú homebrew gratuito, Freekstyle sale con su icono junto a tus demás juegos. Se abre directo, sin mantener <span class="junto"><kbd>R</kbd>.</span>',
+    'consola-p': 'Con <a href="https://github.com/NaGaa95/sphaira">Sphaira</a>, un menú homebrew gratuito, Freekstyle sale con su icono junto a tus demás juegos. Se abre directo, sin mantener <span class="junto"><kbd>R</kbd>.</span> El icono lleva el logo original del juego, que la página saca de tu ISO; si prefieres otra imagen, cámbiala al crear el ZIP.',
     'sph1': 'Descarga <a href="https://github.com/NaGaa95/sphaira/releases/latest"><code>sphaira.zip</code></a> y copia <code>sphaira.nro</code> en la carpeta <code>switch</code> de la microSD.',
     'sph2': 'Abre el menú homebrew manteniendo <span class="junto"><kbd>R</kbd>,</span> como siempre, y entra en Sphaira.',
     'sph3': 'En la lista, ponte sobre Freekstyle, pulsa <kbd class="r">X</kbd> y elige <strong>Instalar Forwarder</strong>.',
@@ -112,6 +112,7 @@ IDIOMAS.es = {
     nadaRaton: 'Elige el ISO de tu disco o suéltalo aquí. La página lo comprueba, le junta el port y te da el ZIP para la microSD.',
     nadaSinPort: 'La descarga se abre cuando termine la última prueba en la consola. Mientras tanto puedes comprobar si tu ISO sirve.',
     suelta: 'Suelta el ISO aquí.',
+    icono: 'Este es el icono que verás en la consola, con el logo original de tu disco.', iconoPort: 'Este es el icono que verás en la consola.', iconoMal: 'Esa imagen no se puede usar. Prueba con un JPG o un PNG.', cambiarIcono: 'Cambiar el icono',
     pasoDisco: 'Mirando qué disco es.', pasoPort: 'Bajando el port y abriéndolo con tu disco.', pasoZip: 'Juntando los archivos del juego. No cierres esta página.',
     fin: (d) => `${d.nombre}, con ${d.archivos} archivos. Guárdalo y descomprímelo en la carpeta switch de la microSD.`,
     finSolo: (d) => `Es la versión ${d.version}. Copia ${d.nombre} encima del que tienes en switch/freekstyle.`,

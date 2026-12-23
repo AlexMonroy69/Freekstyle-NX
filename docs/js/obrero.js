@@ -1,6 +1,7 @@
 // Lee el ISO, comprueba que es la versión buena, abre el port con una clave que sale de tu disco y arma el ZIP.
 // Corre en segundo plano dentro del navegador: el ISO no sale de tu equipo.
 'use strict';
+try { importScripts('icono.js'); } catch (e) { /* sin él, el .nro se queda con el icono del proyecto */ }
 
 const SECTOR = 2048;
 const EXE = 'SLES_507.53';
@@ -113,16 +114,17 @@ function cabeceraZip(e, central, donde) {
   b.set(nombre, p);
   return b;
 }
-async function armaZip(lista) {
+async function armaZip(lista, callado) {
   const total = lista.reduce((s, e) => s + e.tam, 0);
   let van = 0;
   for (const e of lista) {
+    if (e.crc !== undefined) continue; // ya está sumado: solo se cambió el icono
     let c = -1;
     for (let p = 0; p < e.tam; p += TROZO) {
       const b = new Uint8Array(await e.datos.slice(p, Math.min(e.tam, p + TROZO)).arrayBuffer());
       if (b.length !== Math.min(TROZO, e.tam - p)) throw new Fallo('noSeLee', { archivo: e.ruta });
       c = crc(c, b); van += b.length;
-      avisa('zip', { parte: van / total });
+      if (!callado) avisa('zip', { parte: van / total });
     }
     e.crc = ~c >>> 0;
   }
@@ -141,6 +143,27 @@ async function armaZip(lista) {
   return new Blob([...partes, ...indice, fin.buffer], { type: 'application/zip' });
 }
 
+// ---------- El icono: el logo original sale del disco, o la imagen que elija cada quien ----------
+let hecho = null; // lo que hace falta para volver a entregar el archivo con otro icono
+const suelto = (ruta, d) => { const b = d instanceof Uint8Array ? new Blob([d]) : d; return { ruta, tam: b.size, datos: b }; };
+async function logoDelDisco(iso, lsc, base) {
+  try {
+    const r = await fetch(new URL('port/icono.webp', base));
+    return await Icono.delDisco(await bytes(iso, lsc.desde, lsc.tam), await createImageBitmap(await r.blob()));
+  } catch (e) { return null; } // navegador sin lienzos en segundo plano, o sin red: se queda el icono del proyecto
+}
+async function entrega(jpg, callado) {
+  const { solo, version, lista } = hecho, nro = jpg ? await Icono.enElNro(hecho.nro, jpg) : hecho.nro, icono = jpg && new Blob([jpg], { type: 'image/jpeg' });
+  if (solo) { postMessage({ tipo: 'listo', solo, version, icono, nombre: 'freekstyle.nro', blob: new Blob([nro], { type: 'application/octet-stream' }) }); return; }
+  lista[0] = suelto(CARPETA + 'freekstyle.nro', nro);
+  postMessage({ tipo: 'listo', version, icono, archivos: lista.length, nombre: 'Freekstyle-NX.zip', blob: await armaZip(lista, callado) });
+}
+async function otroIcono(imagen) {
+  let jpg;
+  try { jpg = await Icono.deImagen(imagen); } catch (e) { postMessage({ tipo: 'iconoMal' }); return; }
+  await entrega(jpg, true);
+}
+
 // ---------- Todo seguido ----------
 async function empieza({ archivo, base }) {
   const ficha = await (await fetch(new URL('port/version.json', base), { cache: 'no-cache' })).json();
@@ -153,7 +176,8 @@ async function empieza({ archivo, base }) {
     if (!ficha.archivo) throw new Fallo('sinPort');
     const nro = await traePort(base, ficha, exe);
     avisa('port', { parte: 1, version: ficha.version });
-    postMessage({ tipo: 'listo', solo: true, version: ficha.version, nombre: 'freekstyle.nro', blob: new Blob([nro], { type: 'application/octet-stream' }) });
+    hecho = { solo: true, version: ficha.version, nro };
+    await entrega(null);
     return;
   }
   const raiz = await abreIso(archivo);
@@ -175,11 +199,11 @@ async function empieza({ archivo, base }) {
   const faltan = (await (await fetch(new URL('port/disco.json', base))).json()).filter((ruta) => !cabe(hay.get(ruta)));
   if (faltan.length) throw new Fallo('incompleto', { faltan });
   avisa('disco', { parte: 1, region: 'PAL', archivos: lista.length });
-  if (!ficha.archivo) throw new Fallo('sinPort', { archivos: lista.length });
+  const icono = await logoDelDisco(archivo, hay.get('SXDATA/FEND/FE.LSC'), base);
+  if (!ficha.archivo) throw new Fallo('sinPort', { archivos: lista.length, icono: icono && new Blob([icono], { type: 'image/jpeg' }) });
   const nro = await traePort(base, ficha, exe);
   avisa('port', { parte: 1, version: ficha.version });
   for (const e of lista) e.datos = archivo.slice(e.desde, e.desde + e.tam);
-  const suelto = (ruta, d) => { const b = d instanceof Uint8Array ? new Blob([d]) : d; return { ruta, tam: b.size, datos: b }; };
   const todo = [suelto('freekstyle.nro', nro)];
   for (const n of ['opciones.txt', 'LEEME.txt']) {
     const r = await fetch(new URL('port/' + n, base));
@@ -187,11 +211,11 @@ async function empieza({ archivo, base }) {
   }
   todo.push(...lista);
   for (const e of todo) e.ruta = CARPETA + e.ruta;
-  const blob = await armaZip(todo);
-  postMessage({ tipo: 'listo', version: ficha.version, archivos: todo.length, nombre: 'Freekstyle-NX.zip', blob });
+  hecho = { version: ficha.version, nro, lista: todo };
+  await entrega(icono);
 }
 onmessage = async ({ data }) => {
-  try { await empieza(data); } catch (e) {
+  try { await (data.imagen ? otroIcono(data.imagen) : empieza(data)); } catch (e) {
     const codigo = e instanceof Fallo ? e.codigo : e instanceof TypeError && /fetch|network/i.test(e.message) ? 'sinRed' : e.name === 'NotReadableError' ? 'noSeLee' : 'otro';
     postMessage({ tipo: 'fallo', codigo, datos: e.datos || {}, detalle: String(e && e.message || e) });
   }

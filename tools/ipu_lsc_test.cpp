@@ -6,6 +6,9 @@
 #include <cstring>
 #include <vector>
 #include <fstream>
+// Lo que el IPU pide al resto del runtime: aquí, ni el atajo del decodificador ni el perfil
+bool fkProfEnabled(){return false;}
+bool fkIpuOrden(Ps2Ipu &, uint32_t){return false;}
 int main(int argc,char**argv){
   std::ifstream f(argv[1],std::ios::binary); std::vector<uint8_t> d((std::istreambuf_iterator<char>(f)),{});
   int w=d[8]|d[9]<<8, h=d[10]|d[11]<<8; printf("w=%d h=%d\n",w,h);

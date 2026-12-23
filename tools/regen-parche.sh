@@ -2,10 +2,11 @@
 # Rehace runtime-patches/0003-*.patch con todo lo cambiado en work/PS2Recomp respecto a la versión
 # base de PS2Recomp + los parches 0001 y 0002. Úsalo después de tocar el runtime, antes de hacer commit,
 # y comprueba al final que aplicar 0001+0002+0003 sobre la base da exactamente el árbol de trabajo.
+# PS2RECOMP=/ruta usa otro árbol en lugar de work/PS2Recomp.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SRC="$ROOT/work/PS2Recomp"
+SRC="${PS2RECOMP:-$ROOT/work/PS2Recomp}"
 BASE="eb8688b2fd191129f103a39543002c005b33409c"
 OUT="$ROOT/runtime-patches/0003-texturas-pantalla-depuracion.patch"
 TMP="$(mktemp -d)"
@@ -13,7 +14,7 @@ trap 'cd "$SRC"; git worktree remove --force "$TMP/a" 2>/dev/null || true; git w
 
 cd "$SRC"
 # Archivos cambiados o nuevos (sin carpetas de compilación ni el código generado del juego)
-git status --porcelain --untracked-files=all | sed 's/^...//' |
+{ git diff --name-only "$BASE"; git ls-files --others --exclude-standard; } | sort -u |
   grep -v '^build-' | grep -v '^ps2xRuntime/src/runner/' | grep -v 'ps2_recompiled' > "$TMP/lista"
 
 git worktree add -f -q --detach "$TMP/a" "$BASE"

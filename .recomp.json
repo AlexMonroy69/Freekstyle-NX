@@ -1,6 +1,7 @@
 {
   "$schema": "https://recomp.fyi/schema/v1.json",
   "game": "Freekstyle",
+  "wikidata": "Q4354676",
   "system": "PS2",
   "type": "recomp",
   "original": { "region": "Europe", "serial": "SLES-50753" },

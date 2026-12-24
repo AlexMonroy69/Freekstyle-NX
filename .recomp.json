@@ -1,0 +1,20 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Freekstyle",
+  "system": "PS2",
+  "type": "recomp",
+  "original": { "region": "Europe", "serial": "SLES-50753" },
+  "project": "Freekstyle NX",
+  "status": "released",
+  "targets": ["Switch"],
+  "toolchain": "PS2Recomp",
+  "approach": "Static recompilation to C++ with PS2Recomp, on a rewritten runtime that draws with the Switch's GPU",
+  "maintainers": [{ "name": "AlexMonroy69", "link": "https://github.com/AlexMonroy69" }],
+  "links": [
+    { "label": "Installer", "url": "https://alexmonroy69.github.io/Freekstyle-NX/?lang=en" },
+    { "label": "GBAtemp thread", "url": "https://gbatemp.net/threads/release-freekstyle-nx-native-switch-port-of-the-ps2-motocross-game-bring-your-own-pal-disc.687896/" }
+  ],
+  "help": ["Testing docked mode on a TV", "Testing every track and rider"],
+  "tags": ["motocross", "racing", "homebrew"],
+  "notes": "Races hold 50 fps in handheld mode at 1024x768, which is full speed for the PAL version. The installer page builds the port in the browser from your own European disc. Docked mode hasn't been tested yet."
+}

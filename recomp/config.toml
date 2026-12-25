@@ -911,6 +911,9 @@ entries = [
 [patches]
 # Individual instruction patches
 instructions = [
+  # Vibración apagada de fábrica: el ajuste "Vibration" del menú del juego empieza en 0 en lugar de 2.
+  # Cada jugador la enciende en ese menú y su elección se guarda con la partida.
+  { address = "0x16eec0", value = "0x24030000" },
   { address = "0x113ac0", value = "0x0" },  # Potential self-modifying code
   { address = "0x113dc8", value = "0x0" },  # Potential self-modifying code
   { address = "0x1140e0", value = "0x0" },  # Potential self-modifying code

@@ -41,11 +41,11 @@ IDIOMAS.pt = {
     'c5': 'Jogos salvos', 'c5-ps2': 'Memory Card', 'c5-nx': 'A pasta <code>mc0</code> do cartão microSD',
     'c6': 'Capturas de tela', 'c6-ps2': 'Não', 'c6-nx': 'Sim, apertando os dois analógicos',
     'c7': 'Jogadores', 'c7-ps2': '1 ou 2', 'c7-nx': '1 por enquanto',
-    'c8': 'Vibração', 'c8-ps2': 'Sim', 'c8-nx': 'Ainda não',
+    'c8': 'Vibração', 'c8-ps2': 'Sim', 'c8-nx': 'Sim, ligue nas opções',
     'va': 'Testado no console, no modo portátil',
     'va1': 'Menus, corridas e vídeos', 'va2': '50 quadros por segundo nas corridas, a 1024×768', 'va3': 'Música, efeitos e som dos vídeos', 'va4': 'Botões do Switch nos menus e na tela de carregamento',
     'mira': 'Ainda sem testar', 'mira1': 'O dock, em uma TV', 'mira2': 'Todas as pistas e todos os pilotos',
-    'nova': 'Problemas conhecidos', 'nova1': 'O chão pode ficar estranho por um momento em alguns trechos', 'nova2': 'Dois jogadores: o port só lê um controle', 'nova3': 'Os controles não vibram',
+    'nova': 'Problemas conhecidos', 'nova1': 'O chão pode ficar estranho por um momento em alguns trechos', 'nova2': 'Dois jogadores: o port só lê um controle',
 
     'instalar': 'Como instalar',
     'paso1': 'Extraia o ZIP na pasta switch', 'paso1-p': 'É a pasta <code>switch</code> do cartão microSD. Dentro dela deve ficar a pasta <code>freekstyle</code>, com estes arquivos.',

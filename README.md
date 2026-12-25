@@ -16,11 +16,11 @@ You bring your own copy of the game. Nothing from the disc is in this repository
 
 ## Status
 
-**Version 1.0.0, December 2026.** This is the first public build. Before release it was played on a console, in handheld mode: menus, videos and races. Its source code is in this repository.
+**Version 1.1.0, December 2026.** The Joy-Con now vibrate. Vibration comes turned off: each player can switch it on under *Vibration*, in the game’s own options. The loading screen also has a new console. Before release it was tried on a console. Its source code is in this repository.
 
 | Tested on the console, in handheld mode | Not tested yet | Known issues |
 |---|---|---|
-| • Menus, races and videos<br>• 50 frames per second in races, at 1024×768<br>• Music, effects and video sound<br>• Switch buttons in the menus and on the loading screen | • The dock, on a TV<br>• Every track and every rider | • The ground can look odd for a moment on some stretches<br>• Two players: the port only reads one controller<br>• Controllers don’t vibrate |
+| • Menus, races and videos<br>• 50 frames per second in races, at 1024×768<br>• Music, effects and video sound<br>• Switch buttons in the menus and on the loading screen | • The dock, on a TV<br>• Every track and every rider | • The ground can look odd for a moment on some stretches<br>• Two players: the port only reads one controller |
 
 ## Get it running
 
@@ -72,7 +72,7 @@ The game is in English, Spanish, German, French and Italian, the five languages 
 | Saves | Memory Card | The `mc0` folder on the microSD card |
 | Screenshots | No | Yes, pressing both sticks |
 | Players | 1 or 2 | 1 for now |
-| Vibration | Yes | Not yet |
+| Vibration | Yes | Yes, turned off until you enable it in the game’s options |
 
 ## Controls
 

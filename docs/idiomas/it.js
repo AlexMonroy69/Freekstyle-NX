@@ -41,11 +41,11 @@ IDIOMAS.it = {
     'c5': 'Salvataggi', 'c5-ps2': 'Memory Card', 'c5-nx': 'La cartella <code>mc0</code> della scheda microSD',
     'c6': 'Schermate', 'c6-ps2': 'No', 'c6-nx': 'Sì, premendo le due levette',
     'c7': 'Giocatori', 'c7-ps2': '1 o 2', 'c7-nx': '1 per ora',
-    'c8': 'Vibrazione', 'c8-ps2': 'Sì', 'c8-nx': 'Non ancora',
+    'c8': 'Vibrazione', 'c8-ps2': 'Sì', 'c8-nx': 'Sì, si attiva nelle opzioni',
     'va': 'Provato sulla console, in modalità portatile',
     'va1': 'Menu, gare e video', 'va2': '50 fotogrammi al secondo in gara, a 1024×768', 'va3': 'Musica, effetti e audio dei video', 'va4': 'Pulsanti della Switch nei menu e nella schermata di caricamento',
     'mira': 'Non ancora provato', 'mira1': 'Il dock, su un televisore', 'mira2': 'Tutte le piste e tutti i piloti',
-    'nova': 'Problemi noti', 'nova1': 'In alcuni tratti il terreno può apparire strano per un momento', 'nova2': 'Due giocatori: il port legge un solo controller', 'nova3': 'I controller non vibrano',
+    'nova': 'Problemi noti', 'nova1': 'In alcuni tratti il terreno può apparire strano per un momento', 'nova2': 'Due giocatori: il port legge un solo controller',
 
     'instalar': 'Come si installa',
     'paso1': 'Estrai lo ZIP nella cartella switch', 'paso1-p': 'È la cartella <code>switch</code> della scheda microSD. Dentro deve esserci la cartella <code>freekstyle</code>, con questi file.',

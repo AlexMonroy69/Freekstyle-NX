@@ -16,11 +16,11 @@ La copia del gioco la metti tu. In questo repository non c’è niente del disco
 
 ## Stato
 
-**Versione 1.0.0, dicembre 2026.** È la prima versione pubblica. Prima di uscire è stata giocata su una console, in modalità portatile: menu, video e gare. Il suo codice è in questo repository.
+**Versione 1.1.0, dicembre 2026.** Ora i Joy-Con vibrano. La vibrazione è disattivata in partenza: ognuno può attivarla nelle opzioni del gioco. Anche la schermata di caricamento ha una nuova console. Prima di uscire è stata provata su una console. Il suo codice è in questo repository.
 
 | Provato sulla console, in modalità portatile | Non ancora provato | Problemi noti |
 |---|---|---|
-| • Menu, gare e video<br>• 50 fotogrammi al secondo in gara, a 1024×768<br>• Musica, effetti e audio dei video<br>• Pulsanti della Switch nei menu e nella schermata di caricamento | • Il dock, su un televisore<br>• Tutte le piste e tutti i piloti | • In alcuni tratti il terreno può apparire strano per un momento<br>• Due giocatori: il port legge un solo controller<br>• I controller non vibrano |
+| • Menu, gare e video<br>• 50 fotogrammi al secondo in gara, a 1024×768<br>• Musica, effetti e audio dei video<br>• Pulsanti della Switch nei menu e nella schermata di caricamento | • Il dock, su un televisore<br>• Tutte le piste e tutti i piloti | • In alcuni tratti il terreno può apparire strano per un momento<br>• Due giocatori: il port legge un solo controller |
 
 ## Come giocarci
 
@@ -72,7 +72,7 @@ Il gioco è in italiano, inglese, francese, tedesco e spagnolo, le cinque lingue
 | Salvataggi | Memory Card | La cartella `mc0` della scheda microSD |
 | Schermate | No | Sì, premendo le due levette |
 | Giocatori | 1 o 2 | 1 per ora |
-| Vibrazione | Sì | Non ancora |
+| Vibrazione | Sì | Sì, disattivata finché non la attivi nelle opzioni del gioco |
 
 ## Comandi
 

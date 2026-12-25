@@ -41,11 +41,11 @@ IDIOMAS.es = {
     'c5': 'Partidas', 'c5-ps2': 'Memory Card', 'c5-nx': 'La carpeta <code>mc0</code> de la microSD',
     'c6': 'Capturas', 'c6-ps2': 'No', 'c6-nx': 'Sí, pulsando las dos palancas',
     'c7': 'Jugadores', 'c7-ps2': '1 o 2', 'c7-nx': '1 por ahora',
-    'c8': 'Vibración', 'c8-ps2': 'Sí', 'c8-nx': 'Todavía no',
+    'c8': 'Vibración', 'c8-ps2': 'Sí', 'c8-nx': 'Sí, se enciende en las opciones',
     'va': 'Probado en la consola, en portátil',
     'va1': 'Menús, carreras y videos', 'va2': '50 cuadros por segundo en carrera, a 1024×768', 'va3': 'Música, efectos y sonido de los videos', 'va4': 'Botones de la Switch en los menús y en la pantalla de carga',
     'mira': 'Sin probar todavía', 'mira1': 'El dock, en una tele', 'mira2': 'Todas las pistas y todos los pilotos',
-    'nova': 'Fallos conocidos', 'nova1': 'El suelo se puede ver raro un momento en algunos tramos', 'nova2': 'Dos jugadores: el port lee un solo mando', 'nova3': 'Los mandos no vibran',
+    'nova': 'Fallos conocidos', 'nova1': 'El suelo se puede ver raro un momento en algunos tramos', 'nova2': 'Dos jugadores: el port lee un solo mando',
 
     'instalar': 'Cómo se instala',
     'paso1': 'Descomprime el ZIP en la carpeta switch', 'paso1-p': 'Es la carpeta <code>switch</code> de la microSD. Dentro tiene que quedar la carpeta <code>freekstyle</code>, con estos archivos.',

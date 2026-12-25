@@ -16,11 +16,11 @@ Vous fournissez votre copie du jeu. Ce dépôt ne contient rien du disque.
 
 ## État du projet
 
-**Version 1.0.0, décembre 2026.** C’est la première version publique. Avant sa sortie, elle a été jouée sur une console, en mode portable : menus, vidéos et courses. Son code se trouve dans ce dépôt.
+**Version 1.1.0, décembre 2026.** Les Joy-Con vibrent désormais. Les vibrations sont désactivées au départ : chacun peut les activer dans les options du jeu. L’écran de chargement a aussi une nouvelle console. Avant sa sortie, elle a été essayée sur une console. Son code se trouve dans ce dépôt.
 
 | Testé sur la console, en mode portable | Pas encore testé | Problèmes connus |
 |---|---|---|
-| • Menus, courses et vidéos<br>• 50 images par seconde en course, en 1024×768<br>• Musique, effets et son des vidéos<br>• Boutons de la Switch dans les menus et sur l’écran de chargement | • La station d’accueil, sur un téléviseur<br>• Toutes les pistes et tous les pilotes | • Le sol peut s’afficher bizarrement un instant à certains endroits<br>• Deux joueurs : le portage ne lit qu’une manette<br>• Les manettes ne vibrent pas |
+| • Menus, courses et vidéos<br>• 50 images par seconde en course, en 1024×768<br>• Musique, effets et son des vidéos<br>• Boutons de la Switch dans les menus et sur l’écran de chargement | • La station d’accueil, sur un téléviseur<br>• Toutes les pistes et tous les pilotes | • Le sol peut s’afficher bizarrement un instant à certains endroits<br>• Deux joueurs : le portage ne lit qu’une manette |
 
 ## Comment y jouer
 
@@ -72,7 +72,7 @@ Le jeu est en français, anglais, allemand, espagnol et italien, les cinq langue
 | Sauvegardes | Memory Card | Le dossier `mc0` de la carte microSD |
 | Captures d’écran | Non | Oui, en appuyant sur les deux sticks |
 | Joueurs | 1 ou 2 | 1 pour l’instant |
-| Vibrations | Oui | Pas encore |
+| Vibrations | Oui | Oui, désactivées tant qu’on ne les active pas dans les options du jeu |
 
 ## Commandes
 

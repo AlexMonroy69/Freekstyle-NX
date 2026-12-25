@@ -41,11 +41,11 @@ IDIOMAS.fr = {
     'c5': 'Sauvegardes', 'c5-ps2': 'Memory Card', 'c5-nx': 'Le dossier <code>mc0</code> de la carte microSD',
     'c6': 'Captures d’écran', 'c6-ps2': 'Non', 'c6-nx': 'Oui, en appuyant sur les deux sticks',
     'c7': 'Joueurs', 'c7-ps2': '1 ou 2', 'c7-nx': '1 pour l’instant',
-    'c8': 'Vibrations', 'c8-ps2': 'Oui', 'c8-nx': 'Pas encore',
+    'c8': 'Vibrations', 'c8-ps2': 'Oui', 'c8-nx': 'Oui, à activer dans les options',
     'va': 'Testé sur la console, en mode portable',
     'va1': 'Menus, courses et vidéos', 'va2': '50 images par seconde en course, en 1024×768', 'va3': 'Musique, effets et son des vidéos', 'va4': 'Boutons de la Switch dans les menus et sur l’écran de chargement',
     'mira': 'Pas encore testé', 'mira1': 'La station d’accueil, sur un téléviseur', 'mira2': 'Toutes les pistes et tous les pilotes',
-    'nova': 'Problèmes connus', 'nova1': 'Le sol peut s’afficher bizarrement un instant à certains endroits', 'nova2': 'Deux joueurs : le portage ne lit qu’une manette', 'nova3': 'Les manettes ne vibrent pas',
+    'nova': 'Problèmes connus', 'nova1': 'Le sol peut s’afficher bizarrement un instant à certains endroits', 'nova2': 'Deux joueurs : le portage ne lit qu’une manette',
 
     'instalar': 'Comment l’installer',
     'paso1': 'Décompressez le ZIP dans le dossier switch', 'paso1-p': 'C’est le dossier <code>switch</code> de la carte microSD. Vous devez y trouver le dossier <code>freekstyle</code>, avec ces fichiers.',

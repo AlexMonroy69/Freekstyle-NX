@@ -16,11 +16,11 @@ Deine Kopie des Spiels bringst du selbst mit. In diesem Repository liegt nichts 
 
 ## Stand
 
-**Version 1.0.0, Dezember 2026.** Das ist die erste öffentliche Version. Vor der Veröffentlichung wurde sie auf einer Konsole im Handheld-Modus gespielt: Menüs, Videos und Rennen. Ihr Quellcode liegt in diesem Repository.
+**Version 1.1.0, Dezember 2026.** Die Joy-Con vibrieren jetzt. Die Vibration ist zunächst ausgeschaltet: Jeder kann sie in den Optionen des Spiels einschalten. Auch der Ladebildschirm zeigt eine neue Konsole. Vor der Veröffentlichung wurde sie auf einer Konsole ausprobiert. Ihr Quellcode liegt in diesem Repository.
 
 | Auf der Konsole getestet, im Handheld-Modus | Noch nicht getestet | Bekannte Fehler |
 |---|---|---|
-| • Menüs, Rennen und Videos<br>• 50 Bilder pro Sekunde im Rennen, bei 1024×768<br>• Musik, Effekte und Ton der Videos<br>• Switch-Tasten in den Menüs und auf dem Ladebildschirm | • Das Dock an einem Fernseher<br>• Alle Strecken und alle Fahrer | • Der Boden kann an manchen Stellen kurz seltsam aussehen<br>• Zwei Spieler: Der Port liest nur einen Controller<br>• Die Controller vibrieren nicht |
+| • Menüs, Rennen und Videos<br>• 50 Bilder pro Sekunde im Rennen, bei 1024×768<br>• Musik, Effekte und Ton der Videos<br>• Switch-Tasten in den Menüs und auf dem Ladebildschirm | • Das Dock an einem Fernseher<br>• Alle Strecken und alle Fahrer | • Der Boden kann an manchen Stellen kurz seltsam aussehen<br>• Zwei Spieler: Der Port liest nur einen Controller |
 
 ## So spielst du es
 
@@ -72,7 +72,7 @@ Das Spiel gibt es auf Deutsch, Englisch, Französisch, Spanisch und Italienisch,
 | Spielstände | Memory Card | Der Ordner `mc0` auf der microSD-Karte |
 | Screenshots | Nein | Ja, beide Sticks drücken |
 | Spieler | 1 oder 2 | Vorerst 1 |
-| Vibration | Ja | Noch nicht |
+| Vibration | Ja | Ja, ausgeschaltet, bis man sie in den Optionen des Spiels einschaltet |
 
 ## Steuerung
 

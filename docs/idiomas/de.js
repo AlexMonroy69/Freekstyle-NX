@@ -41,11 +41,11 @@ IDIOMAS.de = {
     'c5': 'Spielstände', 'c5-ps2': 'Memory Card', 'c5-nx': 'Der Ordner <code>mc0</code> auf der microSD-Karte',
     'c6': 'Screenshots', 'c6-ps2': 'Nein', 'c6-nx': 'Ja, beide Sticks drücken',
     'c7': 'Spieler', 'c7-ps2': '1 oder 2', 'c7-nx': 'Vorerst 1',
-    'c8': 'Vibration', 'c8-ps2': 'Ja', 'c8-nx': 'Noch nicht',
+    'c8': 'Vibration', 'c8-ps2': 'Ja', 'c8-nx': 'Ja, in den Optionen einschaltbar',
     'va': 'Auf der Konsole getestet, im Handheld-Modus',
     'va1': 'Menüs, Rennen und Videos', 'va2': '50 Bilder pro Sekunde im Rennen, bei 1024×768', 'va3': 'Musik, Effekte und Ton der Videos', 'va4': 'Switch-Tasten in den Menüs und auf dem Ladebildschirm',
     'mira': 'Noch nicht getestet', 'mira1': 'Das Dock an einem Fernseher', 'mira2': 'Alle Strecken und alle Fahrer',
-    'nova': 'Bekannte Fehler', 'nova1': 'Der Boden kann an manchen Stellen kurz seltsam aussehen', 'nova2': 'Zwei Spieler: Der Port liest nur einen Controller', 'nova3': 'Die Controller vibrieren nicht',
+    'nova': 'Bekannte Fehler', 'nova1': 'Der Boden kann an manchen Stellen kurz seltsam aussehen', 'nova2': 'Zwei Spieler: Der Port liest nur einen Controller',
 
     'instalar': 'So installierst du es',
     'paso1': 'Entpacke das ZIP in den Ordner switch', 'paso1-p': 'Gemeint ist der Ordner <code>switch</code> auf der microSD-Karte. Darin liegt danach der Ordner <code>freekstyle</code> mit diesen Dateien.',

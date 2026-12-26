@@ -15,7 +15,7 @@ Documento para retomar el trabajo. Léelo entero antes de tocar nada: dice cómo
 |---|---|
 | `build.sh` | PC/Linux: clona PS2Recomp en la versión base (`eb8688b`), aplica `runtime-patches/`, recompila `SLES_507.53` a C++ y compila el juego en `work/PS2Recomp/build-game` |
 | `build-switch.sh` | Switch: compila `work/PS2Recomp/build-switch` con devkitPro y genera `freekstyle.nro` (necesita haber pasado `build.sh` antes) |
-| `jugar.sh` | Abre la versión de PC y guarda el registro en `ultima-partida.log` |
+| `jugar.sh` | Abre la versión de PC y guarda el registro en `logs/`, con fecha y hora |
 | `tools/regen-parche.sh` | Rehace `runtime-patches/0003-*.patch` desde `work/PS2Recomp` y lo comprueba |
 | `recomp/config.toml`, `recomp/funcmap.csv` | Configuración de la recompilación (funciones de Sony por dirección, entradas indirectas, límites de 3.692 funciones) |
 | `README.md` | Documentación general: estado del PC, variables `FK_*`, funciones identificadas, depuración |
@@ -24,7 +24,7 @@ Archivos propios del port dentro del runtime (todos en `work/PS2Recomp/ps2xRunti
 
 | Archivo | Qué hace |
 |---|---|
-| `src/lib/fk_platform.cpp`, `include/runtime/fk_platform.h` | Capa de plataforma. En Switch: registro en la microSD, `opciones.txt`, manejador de fallos (`fallo.txt`), pilas de 8 MB, fijar hilos a núcleos, frecuencia de CPU, contexto EGL para el GS, cambio de búfer, capturas (L3+R3), sonido de raylib sobre SDL2, cerrojo de OpenGL |
+| `src/lib/fk_platform.cpp`, `include/runtime/fk_platform.h` | Capa de plataforma. En Switch: registro en la microSD, `opciones.txt`, manejador de fallos (`<registro>-fallo.txt`), pilas de 8 MB, fijar hilos a núcleos, frecuencia de CPU, contexto EGL para el GS, cambio de búfer, capturas (L3+R3), sonido de raylib sobre SDL2, cerrojo de OpenGL |
 | `src/lib/gs/gs_gpu_backend.cpp`, `gs_gpu_shaders.inc`, `fk_gl.*` | Dibujador del GS por OpenGL 3.3 (por defecto). En Switch también presenta en pantalla (`presentToScreen`) |
 | `src/lib/gs/gs_threaded_backend.cpp` | Hilo del GS (cola de órdenes, presentación asíncrona, vigilante de cuelgues `[fk-cuelgue]`) |
 | `src/lib/gs/gs_cpu_backend.cpp` | Rasterizador por CPU (referencia exacta) y conversión del cuadro presentado |
@@ -58,13 +58,15 @@ Archivos propios del port dentro del runtime (todos en `work/PS2Recomp/ps2xRunti
 
 ### Qué mirar después de cada prueba en la consola
 
-- `switch/freekstyle/ultima-partida.log`: todo lo que imprime el runtime. Líneas útiles:
+- `switch/freekstyle/logs/<fecha>_<hora>.log` (hasta la 1.1.0, `ultima-partida.log`): todo lo que imprime el runtime. Líneas útiles:
   - `[fk-prof] tick=… ms/vsync: total=… vu1=… gif=… gs=… espera_vu=…`: tiempos por vsync (cada 100 vsyncs). `total` 20 ms = velocidad real (PAL, 50 Hz).
   - `[fk-gpu] por cuadro: …`: coste del dibujador (primitivas, dibujos, texturas, descargas…).
   - `[fk-audio] por segundo: generadas=… sonaron=…`: si `generadas` < 48000 el juego va lento.
   - `[fk-switch] opengl ms/s: …`: quién tiene el cerrojo de OpenGL.
-  - `[fk-cuelgue] vsync N sin avanzar … opengl: <paso>`: el juego se paró; dice en qué paso estaba el dibujador.
-- `switch/freekstyle/fallo.txt`: si el programa se cae. Trae `pc`/`lr` como `nro+0x…` y la cadena de marcos. Para traducirlas: `aarch64-none-elf-addr2line -f -C -e work/PS2Recomp/build-switch/ps2xRuntime/ps2EntryRunner.elf 0x…` (las direcciones `nro+X` son direcciones del ELF).
+  - `[fk-parado] vsync N: el juego lleva M vsyncs sin mandar nada a dibujar`: la imagen está quieta. Detrás van los hilos del juego y del chip de sonido, con lo que espera cada uno.
+  - `[fk-chip]`, `[fk-sif]`: el port arregló o perdió algo entre el juego y el chip de sonido. No deberían salir nunca.
+  - `[fk-cuelgue] vsync N sin avanzar … (el juego va por el M) … presentar: esperando por <qué> … opengl: <paso>`: no llega imagen nueva a la pantalla. Si `M` sigue subiendo, el juego va bien y lo que falla es presentar o dibujar; si no, se paró el juego.
+- `switch/freekstyle/logs/<fecha>_<hora>-fallo.txt` (hasta la 1.1.0, `fallo.txt`): si el programa se cae. Trae `pc`/`lr` como `nro+0x…` y la cadena de marcos. Para traducirlas: `aarch64-none-elf-addr2line -f -C -e work/PS2Recomp/build-switch/ps2xRuntime/ps2EntryRunner.elf 0x…` (las direcciones `nro+X` son direcciones del ELF).
 - `switch/freekstyle/capturas/capturaNNNN.bmp`: capturas del cuadro tal cual lo genera el juego (L3 + R3 a la vez).
 - `switch/freekstyle/perfil.bin` (perfil por muestreo, `FK_PERFIL=1`, por defecto en la Switch): `python3 tools/perfil_switch.py perfil.bin work/PS2Recomp/build-switch/ps2xRuntime/ps2EntryRunner.elf [ventanas]`. Hay que guardar el `.elf` de cada `.nro` que se manda a probar: con otro las direcciones no valen. En el registro, `[fk-perfil] ventana N: ee=… vu=… gs=… gif=…` (muestras de cada hilo) dice qué ventana es cada parte de la partida.
 - `switch/freekstyle/opciones.txt` (opcional): una variable por línea, por ejemplo `FK_VSYNC=1`.

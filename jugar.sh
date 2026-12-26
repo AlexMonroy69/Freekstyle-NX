@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Abre el juego (con la tarjeta gráfica) y guarda todo lo que imprime en ultima-partida.log: escribir
+# Abre el juego (con la tarjeta gráfica) y guarda todo lo que imprime en logs/, con fecha y hora: escribir
 # en la consola de Windows hace ir el juego más lento. Variables extra delante, p. ej.:
 #   FK_PROF=1 ./jugar.sh      (al cerrar muestra los tiempos de [fk-prof])
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 BIN="$ROOT/work/PS2Recomp/build-game/ps2xRuntime/ps2EntryRunner"
-LOG="$ROOT/ultima-partida.log"
+LOG="$ROOT/logs/$(date +%Y-%m-%d_%H-%M-%S).log"
 if [ ! -x "$BIN" ]; then
   echo "No está compilado: corre primero ./build.sh <carpeta del disco>"
   exit 1
 fi
+mkdir -p "$ROOT/logs"
 cd "$ROOT/work/game" || exit 1
 echo "Jugando... (la salida va a $LOG)"
 "$BIN" ./SLES_507.53 > "$LOG" 2>&1

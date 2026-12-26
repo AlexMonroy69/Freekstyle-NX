@@ -3,6 +3,7 @@ work/
 *.nro
 *.elf
 ultima-partida.log
+logs/
 *.iso
 *.ISO
 SLES_*

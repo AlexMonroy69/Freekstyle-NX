@@ -935,11 +935,11 @@ instructions = [
   { address = "0x1162c8", value = "0x0" },  # Potential self-modifying code
   { address = "0x11c164", value = "0x0" },  # Potential self-modifying code
   { address = "0x11c1d4", value = "0x0" },  # Potential self-modifying code
-  # Freekstyle: el sondeo del heap (0x122BB0) empieza en 0x1CBF000 y se queda con todo lo que haya.
-  # En la PS2 real deja ~200 KB libres para el audio y otros malloc; el runtime reserva 0x1F00000+,
-  # asi que se empieza en 0x1BDE000 para dejar el mismo margen.
-  { address = "0x122be0", value = "0x3c0201bd" },  # lui  $v0, 0x1bd
-  { address = "0x122be4", value = "0x3444e000" },  # ori  $a0, $v0, 0xe000
+  # Freekstyle: la música se congelaba al reiniciar una carrera o al terminar la demostración del menú.
+  # Esas dos entradas vacían las lecturas pendientes justo al arrancar (jal 0x129590). En la PS2 el disco
+  # tarda y no hay nada que vaciar; aquí ya está leyendo la canción y se tiraba su primer trozo: el chip
+  # de sonido arrancaba con un canal de menos y no volvía a contestar.
+  { address = "0x15eab8", value = "0x0" },  # nop
 ]
 
 # Performance critical functions (may need manual optimization)

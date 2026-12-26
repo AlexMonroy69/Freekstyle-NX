@@ -99,7 +99,7 @@ La CPU se sube a 1785 MHz mientras el juego está abierto (de serie va a 1020).
 - Mandos (en PC, teclado y mando a la vez; en Switch, mando).
 - Texturas correctas en la Switch (resuelto el 23-10: el compilador de shaders de Mesa nouveau fallaba con las paletas).
 - Capturas (L3 + R3) y grabaciones para analizar fuera de la consola (R/ZR + L3 + R3).
-- Registro (`ultima-partida.log`), perfil por muestreo (`perfil.bin`) y archivo de fallo (`fallo.txt`) en la microSD.
+- Registro de cada partida (`logs/<fecha>_<hora>.log`), archivo de fallo al lado (`<mismo nombre>-fallo.txt`) y perfil por muestreo (`perfil.bin`) en la microSD.
 
 **Todo lo que se optimiza se comprueba bit a bit:** cada cambio de velocidad debe dar exactamente el mismo resultado que antes (mismos píxeles, mismos registros, mismos ciclos). Hay bancos de pruebas para cada pieza en `tools/`. Si no da lo mismo, no entra.
 
@@ -220,7 +220,7 @@ Quita casi la mitad del trabajo del hilo del GS: la espera a la GPU, la descarga
    - `FK_COUNT_VSYNC=1`: detalle completo siempre (para comprobar lo de las motos; el juego irá a cámara lenta).
    - `FK_VU_AOT_RUTA=0`: desactiva la ruta rápida de la VU1 (por si algo se ve raro).
 3. Jugar una carrera.
-4. Mandar `ultima-partida.log` y `perfil.bin`. Si hay fallos de imagen, también una captura (L3 + R3). Si se cierra solo, `fallo.txt`.
+4. Mandar el registro de esa partida (`logs/<fecha>_<hora>.log`) y `perfil.bin`. Si hay fallos de imagen, también una captura (L3 + R3). Si se cierra solo, el `-fallo.txt` que queda al lado.
 
 ---
 

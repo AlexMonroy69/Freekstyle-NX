@@ -6,7 +6,7 @@
 # La página (docs/js/obrero.js) hace lo contrario con el SLES_507.53 que saca del ISO de cada persona.
 #
 # Uso: tools/cierra_port.py freekstyle.nro /ruta/a/SLES_507.53 1.0.0
-import gzip, hashlib, json, os, sys
+import datetime, gzip, hashlib, json, os, re, sys
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 if len(sys.argv) != 4:
@@ -27,4 +27,14 @@ for viejo in os.listdir(aqui):
 open(os.path.join(aqui, nombre), "wb").write(cerrado)
 ficha = {"version": version, "archivo": "port/" + nombre, "cerrado": len(cerrado), "tam": len(nro), "sha256": hashlib.sha256(nro).hexdigest()}
 open(os.path.join(aqui, "version.json"), "w").write(json.dumps(ficha, indent=2) + "\n")
+# La versión va escrita también en la página: es lo que leen los buscadores
+pagina = os.path.join(aqui, "..", "index.html")
+texto = open(pagina, encoding="utf-8").read()
+hoy = datetime.date.today().isoformat()
+for patron, valor in ((r'("softwareVersion": ")[^"]+', version), (r'("dateModified": ")[^"]+', hoy), (r"(Latest version: )\d+(?:\.\d+)+", version)):
+    texto, veces = re.subn(patron, lambda m: m[1] + valor, texto)
+    if veces != 1:
+        sys.exit("No encuentro dónde poner la versión en docs/index.html: " + patron)
+open(pagina, "w", encoding="utf-8", newline="\n").write(texto)
 print("docs/port/%s: %.1f MB (el .nro ocupa %.1f MB)" % (nombre, len(cerrado) / 1e6, len(nro) / 1e6))
+print("Falta poner la versión en los README (estado y tabla de versiones) y en la pregunta «¿Cuál es la última versión?» de la página")

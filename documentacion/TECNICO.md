@@ -34,7 +34,7 @@ Este repositorio **no contiene ningún archivo del juego**. Cada usuario debe ap
 | `tools/vu1_replay.cpp` | Reproduce fuera del juego las llamadas a VU1 de un vsync (`FK_DUMP_VU1`) y saca un hash por llamada y por paquete `XGKICK`: banco de pruebas del intérprete y del AOT |
 | `tools/gs_replay.cpp` | Reproduce un vsync del GS grabado con `FK_GS_RECORD` (VRAM inicial + todas las órdenes) sobre el rasterizador, mide el tiempo y saca un hash de la VRAM: banco de pruebas para acelerar el GS sin cambiar ni un píxel |
 | `tools/gs_gpu_compare.cpp` | Reproduce un vsync grabado con el rasterizador por CPU y con el **dibujador por GPU** y compara los búferes (color, alfa y Z): imagen con los dos resultados y la diferencia, y tiempos |
-| `jugar.sh` | Abre el juego con la tarjeta gráfica y manda lo que imprime a `ultima-partida.log` (la consola de Windows frena el juego). `FK_PROF=1 ./jugar.sh` muestra los tiempos al cerrar |
+| `jugar.sh` | Abre el juego con la tarjeta gráfica y manda lo que imprime a `logs/<fecha>_<hora>.log` (la consola de Windows frena el juego). `FK_PROF=1 ./jugar.sh` muestra los tiempos al cerrar |
 | `tools/probar_gpu.sh` | Llega a la carrera sola con cada forma de subir datos a la GPU (`FK_GS_GPU_UPLOAD`, por defecto los modos 4 y 1) y resume los tiempos de `[fk-gpu]` y `[fk-prof]` de cada una |
 | `tools/comparar.sh` | Corre la misma carrera con varias configuraciones (variables de entorno) y resume la media de `[fk-prof]` de cada una: `tools/comparar.sh 200 "-" "FK_GS_FRONTEND_THREAD=1"` |
 | `tools/gen_fkgl.py` | Regenera `fk_gl.h`/`fk_gl.cpp` (cargador mínimo de OpenGL del dibujador por GPU) con las funciones y constantes que usan sus fuentes |
@@ -72,7 +72,7 @@ Mando del PC (distribución de Xbox): A = ✕, B = ○, X = □, Y = △, LB/RB 
 Hace falta devkitPro con `switch-dev switch-sdl2 switch-mesa switch-glad switch-cmake`. En la microSD, la carpeta `switch/freekstyle/` lleva `freekstyle.nro`, `SLES_507.53`, `SYSTEM.CNF`, `FREEKDAT.PS2`, `MODULES/` y `SXDATA/` (nombres en mayúsculas). Se abre desde el menú homebrew **manteniendo R al lanzar un juego** (modo aplicación: ~3,2 GB de memoria; en modo applet no llega).
 
 En la Switch el runtime usa raylib sobre SDL2 + EGL/OpenGL de Mesa (nouveau). Lo propio de la plataforma está en `ps2xRuntime/src/lib/fk_platform.cpp`:
-- registro en `switch/freekstyle/ultima-partida.log` (se confirma en la microSD cada medio segundo) y `fallo.txt` con registros y pila relativos al `.nro` si el programa se cae;
+- un registro por partida en `switch/freekstyle/logs/AAAA-MM-DD_HH-MM-SS.log`, con la fecha y la hora de la consola (se confirma en la microSD cada medio segundo). No se borra ninguno; dos partidas en el mismo segundo llevan `-2`, `-3`... Si el programa se cae, al lado queda `<mismo nombre>-fallo.txt` con registros y pila relativos al `.nro`. Hasta la 1.1.0 había un solo `ultima-partida.log`, que se pisaba al abrir el juego;
 - `opciones.txt` en la misma carpeta: una variable por línea (`FK_PROF=1`, `FK_VSYNC=1`...);
 - hilos con pila de 8 MB (`--wrap=pthread_create`), EE en el núcleo 0, VU1 en el 1, GS y paquetes GIF en el 2, con prioridades 56, 57, 58 y 59 en ese orden (`FK_PRIORIDADES`);
 - CPU a 1785 MHz y GPU a 460 como mínimo mientras el juego está abierto (`FK_CPU_MHZ=0` y `FK_GPU_MHZ=0` las dejan como estén);
@@ -166,7 +166,58 @@ La versión de octubre iba en la Switch a 12–18 cuadros por segundo en carrera
 - **El mismo código en el PC y en la consola.** Los caminos nuevos están escritos con NEON, que es lo que tiene la Switch. En el PC se usa `include/runtime/fk_neon.h`, que hace las mismas operaciones con los vectores de GCC y da los mismos resultados: lo que se prueba en el PC es lo que corre en la consola.
 - **Escalas.** El juego dibuja 512×256. En portátil se llega a 2×3 (1024×768) y en el dock a 3×4 (1536×1024). Con `auto` se empieza por la más alta; si la GPU se pasa del tiempo de un cuadro se baja al escalón en el que cabe, y se vuelve a subir cuando lleva un rato holgada.
 - **Lo que no es exacto.** Al agrandar se usan los programas rápidos (`FK_PROGRAMAS=2`), en los que el color puede diferir en un nivel o dos de 255. A la resolución original se usan los exactos.
-- **Registro.** `ultima-partida.log` lleva cada diez segundos la escala, lo que tarda la GPU, lo ocupado que está cada núcleo y lo que han hecho los caminos directos. Es lo que hay que adjuntar en un aviso.
+- **Registro.** El de cada partida (`logs/<fecha>_<hora>.log`) lleva cada diez segundos la escala, lo que tarda la GPU, lo ocupado que está cada núcleo y lo que han hecho los caminos directos. Es lo que hay que adjuntar en un aviso.
+
+## Versión 1.1.1: los congelamientos
+
+Eran tres fallos distintos que se veían igual: la imagen quieta y los mandos sin responder. Los tres venían de la 1.0.
+
+### 1. Al salir de una carrera o al cargar su segunda parte
+
+**Lo que se veía.** De vez en cuando la imagen se quedaba quieta, con la música sonando.
+
+**Lo que pasaba.** La música y los bancos de sonidos llegan a la memoria de la SPU con copias que `AUDIO.IRX` apunta en una cola de 11 (`+159C` las apunta, `+17FC` las arranca, `+16C4` es la interrupción que avisa de que una terminó y arranca la siguiente). El hilo de música mira si hay alguna en marcha y, si la hay, apunta la suya y se va: ya la arrancará el final de la otra. El IOP emulado entregaba las interrupciones en cualquier instrucción, incluso dentro de ese hueco de unas 25 instrucciones: el final de la copia encontraba la cola vacía, el hilo apuntaba la suya un instante después y ya nadie la arrancaba. La canción siguiente se quedaba en «empezando» y, en el siguiente cambio de pantalla, el chip esperaba para siempre (`+7198`) a que empezara para poder pararla; el juego, a su vez, esperaba al chip en `0x1936E0`.
+
+Se comprobó forzando el choque: la 1.1.0 se congelaba en el mismo sitio en 2 a 4 entradas y salidas, y la cuenta de trabajo del IOP que quedaba en el registro (sube a casi el doble) es la misma que en los registros de quien lo encontró jugando. Con el arreglo, 80 entradas y salidas seguidas con el choque forzado y otras 80 sin forzarlo, sin un solo congelamiento, y el sonido sale igual.
+
+**El arreglo** (`ps2xIOP/src/emulator/iop_emulator.cpp`):
+- las interrupciones se atienden de una en una, por orden de llegada, y ninguna mientras el hilo en marcha las tenga cerradas (`CpuSuspendIntr`); el permiso va con cada hilo;
+- además, a un hilo solo se le interrumpe en un punto tranquilo: antes de una llamada, de una vuelta o de un salto hacia atrás. Lo mismo vale para los temporizadores, para el cambio a un hilo de más prioridad y para las funciones que llama el EE. Si alguno no llega a ese punto, pasado un rato se atiende igual;
+- cada orden que manda el EE se copia al búfer del IOP justo antes de atenderla, no al llegar (dos seguidas se pisaban);
+- `fk_chip.cpp` mira la cola en cada vsync: si se quedara con copias apuntadas y ninguna en marcha por cualquier otro motivo, la arranca y lo escribe en el registro (`[fk-chip]`).
+
+### 2. En la película del circuito
+
+**Lo que se veía.** Al entrar en Circuit después de haber corrido, la imagen de la película no aparecía o se quedaba quieta, con el sonido de la película siguiendo hasta el final.
+
+**Lo que pasaba.** En las películas y las pantallas de carga no presenta la imagen el juego, sino el hilo principal, una vez por vsync. Antes de hacerlo esperaba a que la cola de paquetes GIF quedara vacía (`feSync`). Una película manda 1 MB por cuadro sin parar: si se dibuja más despacio de lo que llega, la cola no se vacía nunca y no se presenta nada.
+
+Se dibujaba más despacio porque cada cuadro llega en 1024 trozos de 16×16 y, si caían sobre un búfer de la GPU que había quedado de la carrera anterior, se volvía a subir ese búfer entero con casi cada trozo: 56 veces por cuadro.
+
+**El arreglo:**
+- `GS::latchHostPresentationFrame` (`gs/gs_frontend.cpp`): si no presenta el propio juego, solo espera a los paquetes que había al llegar, y como mucho 60 ms (`feSyncHastaAhora`);
+- `GSGpuBackend::BeginTransfer` (`gs/gs_gpu_backend.cpp`): lo que la CPU escribe encima de un búfer de la GPU se sube una vez, antes de dibujar con él, y no con cada trozo. Solo corre prisa si ese búfer tiene algo sin bajar (`m_refreshDirty`). En la película del circuito queda en una subida por cuadro.
+
+Se comprobó haciendo el mismo camino (freestyle, salir al menú, Circuit) con la imagen presentada como en la Switch: antes, 650 vsync seguidos sin imagen; con el arreglo, la película se ve hasta el final y pasa a elegir piloto.
+
+### 3. Al salir después de reiniciar una carrera, o al terminar la demostración del menú
+
+**Lo que se veía.** Pausa, Restart, seguir jugando y salir al menú: el juego se paraba. Lo mismo al dejar quieto el menú principal, cuando acababa la carrera de demostración. Pasaba siempre.
+
+**Lo que pasaba.** Una carrera que empieza sin presentación (un reinicio o la demostración) vacía las lecturas de música pendientes justo antes de arrancar (`jal 0x129590` en `0x15EAB8`). En la PS2, el índice de `ALL.AV` tarda en llegar del disco y a esas alturas no hay ninguna. Aquí las lecturas son instantáneas: la canción ya había empezado y se tiraba su primer bloque, el que dice cuántas pistas tiene. El juego contaba 2 parejas de canales en vez de 3, `AUDIO.IRX` escribía en los canales −1 y −2, encima de sus propios datos, y la canción se quedaba en «empezando» para siempre. Al pararla, el chip no volvía a contestar.
+
+**El arreglo.** Esa llamada se quita en `recomp/config.toml` (`0x15EAB8` = `nop`). Las otras cinco siguen igual: en una carrera con presentación, cuando llegan la canción ya está parada o se para justo después. Comprobado con reinicios y salidas en circuito, carrera simple y freestyle, y con dos demostraciones seguidas: la canción arranca siempre con sus 3 parejas.
+
+### Lo que se arregló de paso
+
+- **Avisos del chip al juego.** Se guardaban con `malloc` en la memoria del juego: con ella llena se perdían sin decir nada. Ahora van en huecos propios (`ps2_reserva.h`) y, si alguno se perdiera, sale en el registro (`[fk-sif]`).
+- **Interrupciones cerradas en el EE.** Un aviso podía entrar en mitad de un `malloc` o un `free` del juego, que se protegen con `DI`/`EI`. Ahora espera al `EI`.
+- **Memoria.** El juego se queda con toda la memoria que encuentra, y el port le quitaba 900 KB. En Crust Belt llegaban a quedar 5 KB libres. Lo que el port guarda en la memoria del juego va ahora en los últimos 160 KB, y el bloque del juego mide lo que en la PS2 (mínimo libre en Crust Belt: unos 800 KB).
+- **La línea del borde de abajo.** Al pintar el cuadro en la pantalla, el suavizado mezclaba la última línea con la que hay debajo en la textura, que es de otra imagen. Se notaba con la resolución reducida: tras bajarla, debajo quedaba un trozo del cuadro anterior, más grande. Ahora no se lee fuera de lo que se ve (`GSGpuBackend::ensureScreenProg`, `gs/fk_escala.cpp`).
+
+### Si volviera a pasar
+
+`fk_vigila.cpp` cuenta los vsync que lleva el juego sin mandar nada a dibujar. A los 200 (4 s) escribe en el registro dónde está cada hilo del juego y del chip de sonido, por qué funciones ha llegado hasta ahí y qué espera (`[fk-parado]`). Si el juego sigue pero la imagen no cambia, el aviso es `[fk-cuelgue]`: dice por qué vsync va el juego, cuál fue el último que se vio y a qué espera quien presenta.
 
 ## Problemas resueltos
 
@@ -175,7 +226,7 @@ La versión de octubre iba en la Switch a 12–18 cuadros por segundo en carrera
 | Controles raros | Con un mando conectado (o cualquier dispositivo que el sistema vea como joystick) se ignoraba el teclado; el stick no hacía nada porque el mando emulado se anunciaba solo con modo digital y el juego nunca pasaba a analógico; Esc era ○ y a la vez cerraba el juego; sin zona muerta | Teclado y mando a la vez, solo dispositivos con mapeo de mando, zona muerta, el mando emulado anuncia sus dos modos y arranca en analógico (giro progresivo con el stick; con teclado, las flechas mueven cruceta y stick), ○ pasa a C/Retroceso. Comprobado en carrera: girar con la cruceta y con el stick |
 | Se congelaba al mostrar la primera pantalla (`0x192B6C`) | El runtime no emulaba el IPU | `ps2_ipu.cpp`: IPU completo + canales DMA 3/4 |
 | La cola de audio nunca transmitía (`0x1AA350`) | `AUDIO.IRX` pide 1 MB y el heap del IOP sólo tenía 832 KB → respondía "fallo" | Heap del IOP desde `0x80000` |
-| El driver de audio del EE también fallaba | El juego sondea el heap y se queda con todo; el runtime reserva `0x1F00000+` | Parche en `config.toml` (`0x122BE0`): el sondeo empieza 1 MB más abajo, igual margen que en la PS2 |
+| El driver de audio del EE también fallaba | El juego sondea el heap y se queda con todo; el runtime reserva `0x1F00000+` | Al principio, un parche en `config.toml` (`0x122BE0`) para que el sondeo empezara 1 MB más abajo. Desde la 1.1.1 no hace falta: el runtime solo reserva los últimos 160 KB (`ps2_reserva.h`) y el sondeo es el original |
 | Las lecturas asíncronas del CD nunca terminaban | `sceCdCallback` se ignoraba | Se llama al callback del juego tras cada `sceCdRead` |
 | Las películas no avanzaban | `COP0 Count` no corría (el juego mide el tiempo entre fotogramas con él) | `mfc0 Count` lee un reloj de 294,912 MHz derivado del host |
 | La libmpeg no encontraba los códigos de inicio | El recompilador comparaba `bgez/bltz/blez/bgtz` con 32 bits; tras un `ld` del IPU el valor tenía el bit 31 puesto | Ramas con 64 bits como el R5900 |
@@ -316,7 +367,13 @@ Variables de entorno del runtime parcheado:
 | `FK_TRACE_MSCAL=c60` | Dirección en RAM de cada `MSCAL` a ese programa de VU1 dentro de las cadenas DMA de VIF1 (para encontrar qué modelo lo dibuja) |
 | `FK_WWATCH_VAL=inicio-fin` | Con `FK_WWATCH`: solo las escrituras que contienen alguna palabra de 32 bits en ese rango (p. ej. un puntero a un modelo) |
 | `FK_COUNT_VSYNC=1` | `COP0 Count` avanza con los vsync emulados en lugar del reloj real: el juego cree que va a velocidad completa. **Detalle completo** (la moto con todas sus piezas siempre) a cambio de ir en cámara lenta si el PC no llega a 20 ms por cuadro |
-| `FK_VSYNC_CYCLES=1` | Los vsync siguen solo a los ciclos del EE, sin esperar al reloj real (pruebas) |
+| `FK_VSYNC_CYCLES=1` | Los vsync siguen solo a los ciclos del EE, sin esperar al reloj real (pruebas). Con `2`, tampoco se espera cuando el juego no tiene nada que hacer: con `FK_GS_SINDIBUJAR` va varias veces más rápido que en la consola |
+| `FK_GS_SINDIBUJAR=2` | En el PC, ni dibuja ni presenta (para dar muchas vueltas a los menús y a las carreras). Con `3`, ni siquiera procesa lo que se manda a dibujar |
+| `FK_CONTROL=/carpeta` | En el PC, mando a distancia: el juego lee órdenes de `/carpeta/orden` y contesta en `/carpeta/respuesta` (pulsar botones, avanzar vsyncs, leer y escribir memoria, ver los hilos, hacer una foto). Ver `fk_control.cpp` |
+| `FK_VIGILA=n` | Vsyncs sin mandar nada a dibujar a partir de los que se da el juego por parado y se escribe `[fk-parado]` (200 por defecto; `0` lo apaga) |
+| `FK_LOGS=1` | En el PC, el registro va a `logs/`, con fecha y hora, como en la Switch |
+| `FK_COUNT_ESCALA=n` | En el PC, el reloj del juego corre n veces más deprisa, como si la máquina fuera n veces más lenta |
+| `FK_MALLOC_MAX=0x...` | Rechaza los `malloc` del juego mayores que eso: sirve para darle un bloque de memoria más pequeño |
 | `FK_XGKICK_DROP=1` | No manda los paquetes de VU1 al GS (para medir el VU aislado) |
 | `FK_TRACE_CHAIN2=vsync` | Cada cadena DMA de VIF1/GIF de ese vsync, con el motivo de fin y sus `MSCAL` |
 | `FK_PROF=1` (sonido) | Línea `[fk-audio]`: muestras por segundo que generó la SPU2 (48000 = velocidad completa), las que sonaron, huecos (el altavoz se quedó sin datos) y descartadas (sobraban más de 400 ms) |

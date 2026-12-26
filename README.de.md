@@ -16,7 +16,13 @@ Deine Kopie des Spiels bringst du selbst mit. In diesem Repository liegt nichts 
 
 ## Stand
 
-**Version 1.1.0, Dezember 2026.** Die Joy-Con vibrieren jetzt. Die Vibration ist zunächst ausgeschaltet: Jeder kann sie in den Optionen des Spiels einschalten. Auch der Ladebildschirm zeigt eine neue Konsole. Vor der Veröffentlichung wurde sie auf einer Konsole ausprobiert. Ihr Quellcode liegt in diesem Repository.
+**Neueste Version: 1.1.1, 25. Dezember 2026.** Sie behebt mehrere Fälle, in denen das Bild stehen blieb, manchmal bei weiterlaufender Musik: beim Verlassen eines Rennens, während der nächste Teil geladen wurde, im Film des Circuit-Modus und am Ende des Demorennens, das startet, wenn man das Hauptmenü nicht anrührt. Außerdem ist die weiße Linie weg, die am unteren Bildrand flackerte. Jede Sitzung hat jetzt ihr eigenes Protokoll mit Datum und Uhrzeit im Ordner `logs`. Vor der Veröffentlichung wurde sie auf einer Konsole ausprobiert. Ihr Quellcode liegt in diesem Repository.
+
+| Version | Datum | Neu |
+|---|---|---|
+| **1.1.1** (die neueste) | 25. Dezember 2026 | • Behebt das Einfrieren beim Verlassen eines Rennens, beim Laden des nächsten Teils, im Film des Circuit-Modus und bei unberührtem Hauptmenü<br>• Entfernt die weiße Linie, die am unteren Bildrand flackerte<br>• Ein Protokoll pro Sitzung, in `logs` |
+| 1.1.0 | 24. Dezember 2026 | • Die Joy-Con vibrieren. Das ist zunächst ausgeschaltet und lässt sich in den Optionen des Spiels einschalten<br>• Neue Konsole auf dem Ladebildschirm |
+| 1.0.0 | 23. Dezember 2026 | • Erste Version |
 
 | Auf der Konsole getestet, im Handheld-Modus | Noch nicht getestet | Bekannte Fehler |
 |---|---|---|
@@ -112,7 +118,7 @@ Die vollständige Liste mit den Debug-Optionen steht in [`documentacion/TECNICO.
 | `opciones.txt` | Die Optionen |
 | `mc0/` | Deine Spielstände |
 | `capturas/` | Deine Screenshots |
-| `ultima-partida.log` | Was in der letzten Sitzung passiert ist. Häng die Datei an, wenn du einen Fehler meldest |
+| `logs/` | Ein Protokoll pro Sitzung, mit Datum und Uhrzeit im Namen. Häng das passende an, wenn du einen Fehler meldest |
 
 ## So ist es gemacht
 
@@ -143,7 +149,7 @@ Beim Vergrößern kann eine Farbe um ein bis zwei von 255 Stufen von der exakten
 
 ## Etwas sieht falsch aus, oder das Spiel stürzt ab
 
-Eröffne ein [Issue auf GitHub](https://github.com/AlexMonroy69/Freekstyle-NX/issues) und häng `switch/freekstyle/ultima-partida.log` an. Schreib dazu, auf welcher Strecke du warst und ob im Handheld-Modus oder im Dock.
+Eröffne ein [Issue auf GitHub](https://github.com/AlexMonroy69/Freekstyle-NX/issues) und häng das Protokoll dieser Sitzung an. Die Protokolle liegen in `switch/freekstyle/logs`, und jedes heißt wie das Datum und die Uhrzeit, zu der du das Spiel geöffnet hast. Gibt es noch eine Datei mit demselben Namen, die auf `-fallo.txt` endet, häng sie auch an. Schreib dazu, auf welcher Strecke du warst und ob im Handheld-Modus oder im Dock.
 
 ## Selbst kompilieren
 

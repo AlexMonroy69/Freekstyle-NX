@@ -16,7 +16,13 @@ La copia del gioco la metti tu. In questo repository non c’è niente del disco
 
 ## Stato
 
-**Versione 1.1.0, dicembre 2026.** Ora i Joy-Con vibrano. La vibrazione è disattivata in partenza: ognuno può attivarla nelle opzioni del gioco. Anche la schermata di caricamento ha una nuova console. Prima di uscire è stata provata su una console. Il suo codice è in questo repository.
+**Ultima versione: 1.1.1, 25 dicembre 2026.** Corregge diversi blocchi che lasciavano l’immagine ferma, a volte con la musica che continuava: uscendo da una gara, mentre si caricava la parte successiva, durante il filmato del circuito e alla fine della gara dimostrativa che parte se non si tocca il menu principale. Toglie anche una linea bianca che sfarfallava sul bordo inferiore dello schermo. Ogni partita ora ha il proprio registro, con data e ora, nella cartella `logs`. Prima di uscire è stata provata su una console. Il suo codice è in questo repository.
+
+| Versione | Data | Novità |
+|---|---|---|
+| **1.1.1** (l’ultima) | 25 dicembre 2026 | • Corregge i blocchi uscendo da una gara, caricando la parte successiva, durante il filmato del circuito e lasciando fermo il menu principale<br>• Toglie la linea bianca che sfarfallava sul bordo inferiore<br>• Un registro per ogni partita, in `logs` |
+| 1.1.0 | 24 dicembre 2026 | • I Joy-Con vibrano. È disattivato in partenza e si attiva nelle opzioni del gioco<br>• Nuova console nella schermata di caricamento |
+| 1.0.0 | 23 dicembre 2026 | • Prima versione |
 
 | Provato sulla console, in modalità portatile | Non ancora provato | Problemi noti |
 |---|---|---|
@@ -112,7 +118,7 @@ L’elenco completo, con le opzioni di debug, è in [`documentacion/TECNICO.md`]
 | `opciones.txt` | Le opzioni |
 | `mc0/` | I tuoi salvataggi |
 | `capturas/` | Le tue schermate |
-| `ultima-partida.log` | Che cosa è successo nell’ultima partita. Allegalo se segnali un problema |
+| `logs/` | Il registro di ogni partita, con data e ora nel nome. Allega quello giusto se segnali un problema |
 
 ## Com’è fatto
 
@@ -143,7 +149,7 @@ Quando l’immagine viene ingrandita, un colore può differire dalla versione es
 
 ## Qualcosa si vede male, o il gioco si chiude
 
-Apri una [segnalazione su GitHub](https://github.com/AlexMonroy69/Freekstyle-NX/issues) e allega `switch/freekstyle/ultima-partida.log`. Scrivi su che pista eri e se giocavi in modalità portatile o nel dock.
+Apri una [segnalazione su GitHub](https://github.com/AlexMonroy69/Freekstyle-NX/issues) e allega il registro di quella partita. I registri sono in `switch/freekstyle/logs`, e ognuno ha nel nome la data e l’ora in cui hai aperto il gioco. Se c’è un altro file con lo stesso nome che finisce in `-fallo.txt`, allega anche quello. Scrivi su che pista eri e se giocavi in modalità portatile o nel dock.
 
 ## Compilarlo da te
 

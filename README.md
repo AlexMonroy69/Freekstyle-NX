@@ -16,7 +16,13 @@ You bring your own copy of the game. Nothing from the disc is in this repository
 
 ## Status
 
-**Version 1.1.0, December 2026.** The Joy-Con now vibrate. Vibration comes turned off: each player can switch it on under *Vibration*, in the game’s own options. The loading screen also has a new console. Before release it was tried on a console. Its source code is in this repository.
+**Latest version: 1.1.1, December 25, 2026.** It fixes several freezes that left the picture still, sometimes with the music playing: when leaving a race, while its next part was loading, during the Circuit film and at the end of the demo race that plays when the main menu is left alone. It also removes a white line that flickered along the bottom edge of the screen. Each session now keeps its own log, with date and time, in the `logs` folder. Before release it was tried on a console. Its source code is in this repository.
+
+| Version | Date | What’s new |
+|---|---|---|
+| **1.1.1** (latest) | December 25, 2026 | • Fixes the freezes when leaving a race, loading its next part, watching the Circuit film or leaving the main menu alone<br>• Removes the white line that flickered at the bottom of the screen<br>• One log per session, in `logs` |
+| 1.1.0 | December 24, 2026 | • The Joy-Con vibrate. It comes turned off: switch it on under *Vibration*, in the game’s own options<br>• New console on the loading screen |
+| 1.0.0 | December 23, 2026 | • First version |
 
 | Tested on the console, in handheld mode | Not tested yet | Known issues |
 |---|---|---|
@@ -112,7 +118,7 @@ The full list, with the debugging options, is in [`documentacion/TECNICO.md`](do
 | `opciones.txt` | The options |
 | `mc0/` | Your saves |
 | `capturas/` | Your screenshots |
-| `ultima-partida.log` | What happened in the last session. Attach it if you report a problem |
+| `logs/` | A log of each session, named after its date and time. Attach the right one if you report a problem |
 
 ## How it’s made
 
@@ -143,7 +149,7 @@ When the picture is enlarged, a colour can differ by one or two levels out of 25
 
 ## Something looks wrong, or it closes
 
-Open an [issue on GitHub](https://github.com/AlexMonroy69/Freekstyle-NX/issues) and attach `switch/freekstyle/ultima-partida.log`. Say which track you were on and whether you were in handheld or docked mode.
+Open an [issue on GitHub](https://github.com/AlexMonroy69/Freekstyle-NX/issues) and attach the log of that session. The logs are in `switch/freekstyle/logs`, each named after the date and time you opened the game. If there is another file with the same name ending in `-fallo.txt`, attach it too. Say which track you were on and whether you were in handheld or docked mode.
 
 ## Build it yourself
 

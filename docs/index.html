@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Freekstyle NX: the PS2 game, native on your Switch</title>
-<meta name="description" content="Native port of Freekstyle (PS2, European version) for Nintendo Switch. Choose the ISO of your own disc and get a ZIP ready for the microSD card.">
+<meta name="description" content="Native port of Freekstyle (PS2, European version) for Nintendo Switch. Choose the ISO of your own disc and get a ZIP ready for the microSD card. Latest version: 1.1.1.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Freekstyle NX">
 <meta property="og:description" content="Freekstyle (PS2), nativo en Nintendo Switch. Tú pones tu disco. / Native on Nintendo Switch. Bring your own disc.">
@@ -21,11 +21,32 @@
 <link rel="alternate" hreflang="fr" href="https://alexmonroy69.github.io/Freekstyle-NX/?lang=fr">
 <link rel="alternate" hreflang="de" href="https://alexmonroy69.github.io/Freekstyle-NX/?lang=de">
 <link rel="alternate" hreflang="it" href="https://alexmonroy69.github.io/Freekstyle-NX/?lang=it">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Freekstyle NX",
+  "alternateName": "Freekstyle-NX",
+  "description": "Native Nintendo Switch port of Freekstyle (PS2, European version), made by static recompilation. Bring your own disc.",
+  "softwareVersion": "1.1.1",
+  "datePublished": "2026-12-23",
+  "dateModified": "2026-12-25",
+  "applicationCategory": "GameApplication",
+  "operatingSystem": "Nintendo Switch",
+  "url": "https://alexmonroy69.github.io/Freekstyle-NX/",
+  "image": "https://alexmonroy69.github.io/Freekstyle-NX/img/portada.jpg",
+  "releaseNotes": "https://github.com/AlexMonroy69/Freekstyle-NX#status",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "author": { "@type": "Person", "name": "Alex Monroy", "url": "https://github.com/AlexMonroy69" }
+}
+</script>
 <link rel="preload" href="fuentes/filo-nx.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="estilo.css?v=21">
+<link rel="stylesheet" href="estilo.css?v=22">
 <script>
   // El idioma, antes de pintar: el del enlace, el que se eligió la última vez o el del navegador. El inglés ya viene en la página.
-  var IDIOMAS = { en: {} }, VERSION = '21';
+  var IDIOMAS = { en: {} }, VERSION = '22';
   function traeIdioma(i, listo) {
     if (IDIOMAS[i]) return listo && listo();
     var s = document.getElementById('idioma-' + i);
@@ -371,12 +392,16 @@
       <p data-t="q7-r">The European version is made for 50 Hz televisions, and the speed of the game is tied to that number.</p>
     </details>
     <details>
+      <summary><span data-t="q10">What is the latest version?</span></summary>
+      <p data-t="q10-r">Version <b>1.1.1</b>, from December 25, 2026. It fixes the freezes that could happen when leaving a race, loading its next part, watching the Circuit film or leaving the main menu alone, removes the white line that flickered at the bottom of the screen and keeps one log per session. Version 1.1.0 (December 24) made the Joy-Con vibrate, and 1.0.0 (December 23) was the first one.</p>
+    </details>
+    <details>
       <summary><span data-t="q8">How do I update it?</span></summary>
       <p data-t="q8-r">Come back here and choose the <code>SLES_507.53</code> file on your microSD card instead of the ISO. The page gives you just the new <code>freekstyle.nro</code>: copy it over the one you have. Your saves are not touched.</p>
     </details>
     <details>
       <summary><span data-t="q9">Something looks wrong, or it closes</span></summary>
-      <p data-t="q9-r">Open an <a href="https://github.com/AlexMonroy69/Freekstyle-NX/issues">issue on GitHub</a> and attach <code>switch/<wbr>freekstyle/<wbr>ultima-partida.log</code>. Say which track you were on and whether you were in handheld or docked mode.</p>
+      <p data-t="q9-r">Open an <a href="https://github.com/AlexMonroy69/Freekstyle-NX/issues">issue on GitHub</a> and attach the log of that session. The logs are in <code>switch/<wbr>freekstyle/<wbr>logs</code>, each named after the date and time you opened the game. If there is another file with the same name ending in <code>-fallo.txt</code>, attach it too. Say which track you were on and whether you were in handheld or docked mode.</p>
     </details>
   </div>
 </section>
@@ -404,7 +429,7 @@
     <a href="https://github.com/AlexMonroy69">GitHub</a>
   </p>
 </footer>
-<script src="js/pagina.js?v=21"></script>
-<script src="js/menu.js?v=21"></script>
+<script src="js/pagina.js?v=22"></script>
+<script src="js/menu.js?v=22"></script>
 </body>
 </html>

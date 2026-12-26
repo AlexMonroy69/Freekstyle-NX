@@ -16,7 +16,13 @@ Você entra com a sua cópia do jogo. Neste repositório não há nada do disco.
 
 ## Situação
 
-**Versão 1.1.0, dezembro de 2026.** Os Joy-Con agora vibram. A vibração vem desligada: cada jogador pode ligá-la nas opções do próprio jogo. A tela de carregamento também tem um console novo. Antes de sair, foi testada num console. O código dela está neste repositório.
+**Versão mais recente: 1.1.1, 25 de dezembro de 2026.** Corrige vários travamentos que deixavam a imagem parada, às vezes com a música tocando: ao sair de uma corrida, enquanto a parte seguinte carregava, no filme do circuito e no fim da corrida de demonstração que aparece quando ninguém mexe no menu principal. Também remove uma linha branca que piscava na borda de baixo da tela. Cada partida agora guarda o próprio registro, com data e hora, na pasta `logs`. Antes de sair, foi testada num console. O código dela está neste repositório.
+
+| Versão | Data | O que traz |
+|---|---|---|
+| **1.1.1** (a mais recente) | 25 de dezembro de 2026 | • Corrige os travamentos ao sair de uma corrida, ao carregar a parte seguinte, no filme do circuito e ao deixar o menu principal parado<br>• Remove a linha branca que piscava na borda de baixo<br>• Um registro por partida, em `logs` |
+| 1.1.0 | 24 de dezembro de 2026 | • Os Joy-Con vibram. Vem desligado: ligue em *Vibration*, nas opções do próprio jogo<br>• Console novo na tela de carregamento |
+| 1.0.0 | 23 de dezembro de 2026 | • Primeira versão |
 
 | Testado no console, no modo portátil | Ainda sem testar | Problemas conhecidos |
 |---|---|---|
@@ -112,7 +118,7 @@ A lista completa, com as opções de depuração, está em [`documentacion/TECNI
 | `opciones.txt` | As opções |
 | `mc0/` | Seus jogos salvos |
 | `capturas/` | Suas capturas |
-| `ultima-partida.log` | O que aconteceu na última partida. Anexe se for relatar um problema |
+| `logs/` | O registro de cada partida, com a data e a hora no nome. Anexe o da partida certa se for relatar um problema |
 
 ## Como foi feito
 
@@ -143,7 +149,7 @@ Ao ampliar a imagem, uma cor pode diferir da versão exata em um ou dois níveis
 
 ## Algo aparece errado, ou o jogo fecha
 
-Abra uma [issue no GitHub](https://github.com/AlexMonroy69/Freekstyle-NX/issues) e anexe o arquivo `switch/freekstyle/ultima-partida.log`. Diga em que pista você estava e se era no modo portátil ou no dock.
+Abra uma [issue no GitHub](https://github.com/AlexMonroy69/Freekstyle-NX/issues) e anexe o registro daquela partida. Os registros ficam em `switch/freekstyle/logs`, e cada um tem no nome a data e a hora em que você abriu o jogo. Se houver outro arquivo com o mesmo nome terminado em `-fallo.txt`, anexe também. Diga em que pista você estava e se era no modo portátil ou no dock.
 
 ## Compile você mesmo
 

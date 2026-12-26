@@ -16,7 +16,13 @@ Vous fournissez votre copie du jeu. Ce dépôt ne contient rien du disque.
 
 ## État du projet
 
-**Version 1.1.0, décembre 2026.** Les Joy-Con vibrent désormais. Les vibrations sont désactivées au départ : chacun peut les activer dans les options du jeu. L’écran de chargement a aussi une nouvelle console. Avant sa sortie, elle a été essayée sur une console. Son code se trouve dans ce dépôt.
+**Dernière version : 1.1.1, 25 décembre 2026.** Elle corrige plusieurs blocages qui figeaient l’image, parfois avec la musique qui continuait : en quittant une course, pendant le chargement de la partie suivante, pendant la cinématique du circuit et à la fin de la course de démonstration qui se lance quand on ne touche pas au menu principal. Elle supprime aussi une ligne blanche qui clignotait au bord inférieur de l’écran. Chaque partie garde désormais son propre journal, avec la date et l’heure, dans le dossier `logs`. Avant sa sortie, elle a été essayée sur une console. Son code se trouve dans ce dépôt.
+
+| Version | Date | Nouveautés |
+|---|---|---|
+| **1.1.1** (la dernière) | 25 décembre 2026 | • Corrige les blocages en quittant une course, en chargeant la partie suivante, pendant la cinématique du circuit et quand on ne touche pas au menu principal<br>• Supprime la ligne blanche qui clignotait au bord inférieur<br>• Un journal par partie, dans `logs` |
+| 1.1.0 | 24 décembre 2026 | • Les Joy-Con vibrent. C’est désactivé au départ et s’active dans les options du jeu<br>• Nouvelle console sur l’écran de chargement |
+| 1.0.0 | 23 décembre 2026 | • Première version |
 
 | Testé sur la console, en mode portable | Pas encore testé | Problèmes connus |
 |---|---|---|
@@ -112,7 +118,7 @@ La liste complète, avec les options de débogage, est dans [`documentacion/TECN
 | `opciones.txt` | Les options |
 | `mc0/` | Vos sauvegardes |
 | `capturas/` | Vos captures |
-| `ultima-partida.log` | Ce qui s’est passé pendant la dernière partie. À joindre si vous signalez un problème |
+| `logs/` | Le journal de chaque partie, avec sa date et son heure dans le nom. Joignez celui de la partie concernée si vous signalez un problème |
 
 ## Comment c’est fait
 
@@ -143,7 +149,7 @@ Quand l’image est agrandie, une couleur peut différer de la version exacte d�
 
 ## L’image est bizarre, ou le jeu se ferme
 
-Ouvrez une [issue sur GitHub](https://github.com/AlexMonroy69/Freekstyle-NX/issues) et joignez `switch/freekstyle/ultima-partida.log`. Précisez la piste, et si vous étiez en mode portable ou sur la station d’accueil.
+Ouvrez une [issue sur GitHub](https://github.com/AlexMonroy69/Freekstyle-NX/issues) et joignez le journal de cette partie. Les journaux sont dans `switch/freekstyle/logs`, et chacun porte la date et l’heure auxquelles vous avez ouvert le jeu. S’il y a un autre fichier du même nom qui finit par `-fallo.txt`, joignez-le aussi. Précisez la piste, et si vous étiez en mode portable ou sur la station d’accueil.
 
 ## Le compiler vous-même
 
